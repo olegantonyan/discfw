@@ -1,30 +1,33 @@
+/* The stock kernel's restart path halts this board: reboot arms the SoC watchdog (TCU) for an immediate reset. */
 #include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <unistd.h>
-
-/* Stock soc_watchdog.ko: _IO('W', 0x10) runs soc_reset(), an immediate watchdog reset. The kernel's own
- * restart path halts on this board, so reboot goes through here. */
-#define WDT_RESET 0x20005710
 
 int main(void)
 {
-	int fd = open("/dev/jz_watchdog", O_RDWR);
+	int fd = open("/dev/mem", O_RDWR | O_SYNC);
+	volatile uint32_t *cpm, *wdt;
 
 	if (fd < 0) {
-		system("insmod /lib/modules/4.4.94/fiio/soc_watchdog.ko 2>/dev/null");
-		for (int i = 0; i < 20 && fd < 0; i++) {
-			usleep(50000);
-			fd = open("/dev/jz_watchdog", O_RDWR);
-		}
+		perror("discreset: /dev/mem");
+		return 1;
 	}
-	if (fd < 0) {
-		perror("discreset: /dev/jz_watchdog");
+	cpm = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0x10000000);
+	wdt = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0x10002000);
+	if (cpm == MAP_FAILED || wdt == MAP_FAILED) {
+		perror("discreset: mmap");
 		return 1;
 	}
 	sync();
-	ioctl(fd, WDT_RESET);
+	cpm[0x20 / 4] &= ~(1u << 18);
+	wdt[1] = 0;
+	wdt[3] = (5 << 3) | (1 << 1);
+	wdt[0] = 1;
+	wdt[2] = 0;
+	wdt[15] = 1 << 16;
+	wdt[1] = 1;
 	sleep(5);
 	fprintf(stderr, "discreset: still running\n");
 	return 1;

@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Oleg Antonyan <oleg.b.antonyan@gmail.com>
+Date: Thu, 26 Nov 2026 02:40:33 +0100
+Subject: [PATCH] pinctrl: ingenic: x2000: both-edge interrupts need edge mode
+
+EDG makes an edge interrupt fire on both edges, but PAT1 must still select
+edge mode: with PAT1 clear the pin interrupted on low level, a storm while
+an active-low key is held.
+---
+ drivers/pinctrl/pinctrl-ingenic.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/pinctrl/pinctrl-ingenic.c b/drivers/pinctrl/pinctrl-ingenic.c
+index 40c675a94..a1b5ca605 100644
+--- a/drivers/pinctrl/pinctrl-ingenic.c
++++ b/drivers/pinctrl/pinctrl-ingenic.c
+@@ -3599,8 +3599,9 @@ static void irq_set_type(struct ingenic_gpio_chip *jzgc,
+ 
+ 	switch (type) {
+ 	case IRQ_TYPE_EDGE_BOTH:
+-		val1 = val2 = false;
+-		val3 = true;
++		/* X2000: EDG makes an edge interrupt fire on both edges; PAT1 must still select edge mode */
++		val1 = false;
++		val2 = val3 = is_soc_or_above(jzgc->jzpc, ID_X2000);
+ 		break;
+ 	case IRQ_TYPE_EDGE_RISING:
+ 		val1 = val2 = true;

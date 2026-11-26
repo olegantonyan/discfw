@@ -290,14 +290,6 @@ static void show_volume(void)
 		lv_label_set_text_fmt(lbl_info, "Volume -%d.%d dB", vol / 2, (vol & 1) * 5);
 }
 
-static void do_poweroff(void)
-{
-	player_pause();
-	dac_cmd("off\n", NULL, 0);
-	screen_power(false);
-	system("poweroff");
-}
-
 static void on_key(int code, int value)
 {
 	if (value == 0)
@@ -329,8 +321,85 @@ static void on_key(int code, int value)
 		screen_power(!screen_is_on());
 		break;
 	case DK_PWR_LONG:
-		do_poweroff();
+		player_pause();
+		screen_power(false);
 		break;
+	}
+}
+
+/*
+ * Mainline gpio-keys report plain presses; the stock key driver's gestures are made here: volume acts at once and
+ * repeats while held, a second press within DOUBLE_MS is "double", play acts when no second press came, power long
+ * is a hold of POWER_LONG_MS.
+ */
+#define DOUBLE_MS 350
+#define REPEAT_MS 500
+#define REPEAT_EVERY_MS 150
+#define POWER_LONG_MS 2000
+
+static struct {
+	int code;
+	uint32_t down_at, up_at, repeat_at;
+	bool down, pending, long_done;
+} gk;
+
+static void gk_event(int code, int value)
+{
+	uint32_t now = tick_ms();
+	bool second = code == gk.code && !gk.down && now - gk.up_at < DOUBLE_MS;
+
+	if (value == 2)
+		return;
+	if (!value) {
+		if (code == gk.code) {
+			gk.down = false;
+			gk.up_at = now;
+			if (code == KEY_POWER && !gk.long_done)
+				on_key(DK_PWR_A, 1);
+		}
+		return;
+	}
+	if (code != gk.code && gk.pending && gk.code == KEY_PLAYPAUSE)
+		on_key(DK_PLAY, 1);
+	gk.code = code;
+	gk.down = true;
+	gk.down_at = now;
+	gk.repeat_at = now + REPEAT_MS;
+	gk.long_done = false;
+	gk.pending = false;
+	switch (code) {
+	case KEY_PLAYPAUSE:
+		if (second)
+			on_key(DK_PLAY_DOUBLE, 1);
+		else
+			gk.pending = true;
+		break;
+	case KEY_VOLUMEUP:
+		on_key(second ? DK_VOLUP_DOUBLE : DK_VOLUP, 1);
+		break;
+	case KEY_VOLUMEDOWN:
+		on_key(second ? DK_VOLDOWN_DOUBLE : DK_VOLDOWN, 1);
+		break;
+	}
+}
+
+static void gk_poll(void)
+{
+	uint32_t now = tick_ms();
+
+	if (gk.pending && !gk.down && now - gk.up_at >= DOUBLE_MS) {
+		gk.pending = false;
+		on_key(DK_PLAY, 1);
+	}
+	if (!gk.down)
+		return;
+	if (gk.code == KEY_POWER && !gk.long_done && now - gk.down_at >= POWER_LONG_MS) {
+		gk.long_done = true;
+		on_key(DK_PWR_LONG, 1);
+	}
+	if ((gk.code == KEY_VOLUMEUP || gk.code == KEY_VOLUMEDOWN) && (int32_t)(now - gk.repeat_at) >= 0) {
+		gk.repeat_at = now + REPEAT_EVERY_MS;
+		on_key(gk.code == KEY_VOLUMEUP ? DK_VOLUP_LONG : DK_VOLDOWN_LONG, 1);
 	}
 }
 
@@ -345,7 +414,8 @@ static void keys_timer(lv_timer_t *t)
 	(void)t;
 	while (key_fd >= 0 && read(key_fd, &ev, sizeof(ev)) == sizeof(ev))
 		if (ev.type == EV_KEY)
-			on_key(ev.code, ev.value);
+			gk_event(ev.code, ev.value);
+	gk_poll();
 }
 
 static void np_timer(lv_timer_t *t)
@@ -395,14 +465,14 @@ int main(void)
 	font_small = load_font(18, &lv_font_montserrat_20);
 	font_big = load_font(22, &lv_font_montserrat_20);
 	lv_display_set_theme(disp, lv_theme_default_init(disp, lv_palette_main(LV_PALETTE_TEAL), lv_palette_main(LV_PALETTE_AMBER), true, font_small));
-	if (input_find("cst816t", path, sizeof(path)) == 0) {
+	if (input_find("Hynitron", path, sizeof(path)) == 0) {
 		touch = lv_evdev_create(LV_INDEV_TYPE_POINTER, path);
 		if (touch && (!rot || strcmp(rot, "0")))
 			lv_evdev_set_calibration(touch, 360, 360, 0, 0);
 	} else {
 		fprintf(stderr, "touch device not found\n");
 	}
-	if (input_find("x2000_key", path, sizeof(path)) == 0)
+	if (input_find("gpio-keys", path, sizeof(path)) == 0)
 		key_fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 	build_ui();
 	browse(root_dir);

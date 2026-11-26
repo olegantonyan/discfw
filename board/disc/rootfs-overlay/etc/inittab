@@ -1,9 +1,9 @@
 ::sysinit:/bin/mount -t proc proc /proc
-::sysinit:/bin/sh -c 'grep -q " /oldroot " /proc/mounts && umount -l /oldroot; true'
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/mkdir -p /run/lock/subsys
 ::sysinit:/bin/hostname -F /etc/hostname
+::sysinit:/bin/sh -c 'for f in /sys/bus/i2c/drivers/cs43130/*/power/autosuspend_delay_ms; do echo 5000 > $f; done'
 ::sysinit:/etc/init.d/rcS
 
 ttyS3::respawn:/sbin/getty -n -l /bin/sh -L ttyS3 115200 vt100
@@ -13,8 +13,10 @@ ttyGS0::respawn:/sbin/getty -n -l /bin/sh -L ttyGS0 115200 vt100
 ::respawn:/usr/bin/discui
 ::respawn:/usr/bin/discbt
 ::respawn:/usr/libexec/discfw/guard
+::respawn:/usr/libexec/discfw/usbpower
+::once:/usr/libexec/discfw/boot-ok
 
 ::ctrlaltdel:/sbin/reboot
+::shutdown:/usr/libexec/discfw/boot-ok now
 ::shutdown:/etc/init.d/rcK
-::shutdown:/usr/libexec/discfw/reset-if-reboot
 ::shutdown:/bin/umount -a -r

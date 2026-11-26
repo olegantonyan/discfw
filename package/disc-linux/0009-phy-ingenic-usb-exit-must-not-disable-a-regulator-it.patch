@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ondrej Zalesky <o.zalesky@gmail.com>
+Date: Wed, 25 Nov 2026 21:04:25 +0100
+Subject: [PATCH] phy: ingenic-usb: exit() must not disable a regulator it did
+ not enable
+
+Squashed from datel-os/k1-linux 839963f38 (6.18.63) and carried to v7.4.
+---
+ drivers/phy/ingenic/phy-ingenic-usb.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/drivers/phy/ingenic/phy-ingenic-usb.c b/drivers/phy/ingenic/phy-ingenic-usb.c
+index f21c3727a..b11dcdc7c 100644
+--- a/drivers/phy/ingenic/phy-ingenic-usb.c
++++ b/drivers/phy/ingenic/phy-ingenic-usb.c
+@@ -124,7 +124,6 @@ static int ingenic_usb_phy_exit(struct phy *phy)
+ 	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
+ 
+ 	clk_disable_unprepare(priv->clk);
+-	regulator_disable(priv->vcc_supply);
+ 
+ 	return 0;
+ }

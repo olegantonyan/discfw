@@ -1,5 +1,6 @@
 #!/bin/sh
 # The stock kernel's restart path halts this board, so reboot ends with a watchdog reset (see inittab).
+[ "$(uname -r)" = 4.4.94 ] || exec /bin/busybox reboot "$@"
 case " $* " in
 *" -f "*) sync; exec /usr/sbin/discreset ;;
 esac

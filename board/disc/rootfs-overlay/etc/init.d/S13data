@@ -27,6 +27,7 @@ start() {
 	mkdir -p $S/wifi $S/bluetooth $S/bluealsa $S/ssh/root $S/mpd/playlists
 	chmod 700 $S/ssh $S/ssh/root $S/bluetooth
 	[ -s $S/hostname ] && hostname "$(cat $S/hostname)"
+	[ "$(uname -r)" = 4.4.94 ] || hwclock -s -u 2>/dev/null
 	now=$(date +%s)
 	saved=$(cat $S/clock 2>/dev/null)
 	[ -n "$saved" ] && [ "$saved" -gt "$now" ] && date -s "@$saved" >/dev/null

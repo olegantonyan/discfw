@@ -12,12 +12,6 @@
 
 #define BACKLIGHT "/sys/class/backlight/backlight/brightness"
 #define BRIGHTNESS_ON 30
-#define LCD_DEV "/dev/lcd_st77916"
-#define LCD_SLEEP_IN _IO(0xef, 0x01)
-#define LCD_SLEEP_OUT _IO(0xef, 0x02)
-#define TOUCH_DEV "/dev/cst816t"
-#define TOUCH_SLEEP _IO(0xef, 0x03)
-#define TOUCH_WAKE _IO(0xef, 0x04)
 
 static struct {
 	int fd;
@@ -131,20 +125,37 @@ static void write_int(const char *path, int v)
 	}
 }
 
-static void dev_ioctl(const char *dev, unsigned long req)
+/* the touch controller sleeps while its input device is inhibited */
+static void touch_inhibit(bool on)
 {
-	int fd = open(dev, O_RDWR | O_CLOEXEC);
-	if (fd >= 0) {
-		ioctl(fd, req);
-		close(fd);
+	char p[300], n[64];
+	struct dirent *e;
+	DIR *dir = opendir("/sys/class/input");
+
+	while (dir && (e = readdir(dir))) {
+		if (strncmp(e->d_name, "input", 5))
+			continue;
+		snprintf(p, sizeof(p), "/sys/class/input/%s/name", e->d_name);
+		FILE *f = fopen(p, "r");
+		if (!f)
+			continue;
+		bool touch = fgets(n, sizeof(n), f) && !strncmp(n, "Hynitron", 8);
+		fclose(f);
+		if (touch) {
+			snprintf(p, sizeof(p), "/sys/class/input/%s/inhibited", e->d_name);
+			write_int(p, on);
+		}
 	}
+	if (dir)
+		closedir(dir);
 }
+
 
 void screen_power(bool on)
 {
 	if (on) {
-		dev_ioctl(LCD_DEV, LCD_SLEEP_OUT);
-		dev_ioctl(TOUCH_DEV, TOUCH_WAKE);
+		ioctl(fb.fd, FBIOBLANK, FB_BLANK_UNBLANK);
+		touch_inhibit(false);
 		usleep(120000);
 		lv_display_enable_invalidation(NULL, true);
 		lv_obj_invalidate(lv_screen_active());
@@ -153,8 +164,8 @@ void screen_power(bool on)
 	} else {
 		write_int(BACKLIGHT, 0);
 		lv_display_enable_invalidation(NULL, false);
-		dev_ioctl(TOUCH_DEV, TOUCH_SLEEP);
-		dev_ioctl(LCD_DEV, LCD_SLEEP_IN);
+		touch_inhibit(true);
+		ioctl(fb.fd, FBIOBLANK, FB_BLANK_POWERDOWN);
 	}
 	screen_on = on;
 }

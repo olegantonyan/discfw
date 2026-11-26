@@ -6,7 +6,7 @@ import sys
 import time
 
 OS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DISKOS = os.environ.get("DISKOS_DIR", os.path.expanduser("~/projects/github/diskOS"))
+DISKOS = os.environ["DISKOS_DIR"]
 sys.path.insert(0, DISKOS)
 
 from diskos_installer import flasher, platform_probe, state  # noqa: E402
@@ -32,7 +32,7 @@ def check_image(path):
         if f.read(4) != b"hsqs":
             die(f"{path} is not a squashfs image")
     listing = {line.strip().removeprefix("squashfs-root") for line in subprocess.run([UNSQUASHFS, "-l", path], capture_output=True, text=True).stdout.splitlines()}
-    for need in ("/linuxrc", "/sbin/init", "/etc/discfw-release", "/etc/inittab"):
+    for need in ("/linuxrc", "/sbin/init", "/etc/discfw-release", "/etc/inittab", "/etc/inittab.rescue", "/usr/lib/discfw/kernel/vmlinux.bin", "/usr/lib/discfw/kernel/discjump.ko"):
         if need not in listing:
             die(f"{path} lacks {need}; refusing to flash an image that cannot boot")
 

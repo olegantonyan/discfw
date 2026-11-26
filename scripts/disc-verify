@@ -14,7 +14,7 @@ f = open(sys.argv[1], "rb")
 for i in range(int(sys.argv[2])):
     print(i, hashlib.md5(f.read(131072)).hexdigest())
 EOF
-DISC_TIMEOUT=180 scripts/disc-sh "${NODROP:+: }sync; ${NODROP:+: }echo 3 > /proc/sys/vm/drop_caches; i=0; while [ \$i -lt $n ]; do echo \$i \$(dd if=/dev/mtdblock_bbt_ro2 bs=131072 skip=\$i count=1 2>/dev/null | md5sum | cut -d' ' -f1); i=\$((i + 1)); done" | grep -E '^[0-9]+ [0-9a-f]{32}$' > "$got"
+DISC_TIMEOUT=180 scripts/disc-sh "${NODROP:+: }sync; ${NODROP:+: }echo 3 > /proc/sys/vm/drop_caches; i=0; d=/dev/mtdblock2; [ \$(uname -r) = 4.4.94 ] && d=/dev/mtdblock_bbt_ro2; while [ \$i -lt $n ]; do echo \$i \$(dd if=\$d bs=131072 skip=\$i count=1 2>/dev/null | md5sum | cut -d' ' -f1); i=\$((i + 1)); done" | grep -E '^[0-9]+ [0-9a-f]{32}$' > "$got"
 bad=$(diff "$want" "$got" | sed -n 's/^< \([0-9]*\) .*/\1/p' | tr '\n' ' ')
 if [ -n "$bad" ] || [ "$(wc -l < "$got")" != "$n" ]; then
 	echo "NAND rootfs DIFFERS from $img in block(s): ${bad:-read incomplete}" >&2
