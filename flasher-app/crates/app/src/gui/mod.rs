@@ -422,7 +422,7 @@ impl Flasher {
                     .text_color(c(MUTED))
                     .cursor_pointer()
                     .hover(|s| s.text_color(c(ACCENT)))
-                    .child(format!("Custom firmwared for Snowsky Disc: github.com/{}", release::REPO))
+                    .child(format!("Custom firmware for Snowsky Disc: github.com/{}", release::REPO))
                     .on_click(|_, _, cx| cx.open_url(&format!("https://github.com/{}", release::REPO))),
             )
     }
