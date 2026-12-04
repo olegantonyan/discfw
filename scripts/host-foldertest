@@ -28,6 +28,22 @@ m() { mpc -q -h "$R/mpd.sock" "$@"; }
 q() { mpc -h "$R/mpd.sock" -f %file% playlist | tr '\n' ' ' | sed 's/ $//'; }
 cur() { mpc -h "$R/mpd.sock" -f %file% current; }
 ui() { printf '%s\n' "$*" | socat -t3 - "UNIX-CONNECT:$R/discui.sock" >/dev/null; sleep 0.4; }
+tapt() {
+	i=0
+	until printf 'tapt %s 0\n' "$(printf %s "$1" | sed 's/ /%20/g')" | socat -t3 - "UNIX-CONNECT:$R/discui.sock" | grep -q '^ok' || [ $i -ge 20 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+	sleep 0.4
+}
+check_soon() {
+	i=0
+	while [ "$($2)" != "$3" ] && [ $i -lt 20 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+	check "$1" "$($2)" "$3"
+}
 check() {
 	if [ "$2" = "$3" ]; then
 		pass=$((pass + 1))
@@ -67,8 +83,6 @@ for f in A/1 A/2 A/10 B/1 B/2 C/x C/y D/D1/1 D/D2/1 E/1 F/1 G/1 H/1 I/1 J/1 R/r1
 done
 for i in 1 2 3 4 5 6 7 8; do tone "S/$i.flac" 30; done
 tone HR/1.flac 1.5 -ar 96000 -sample_fmt s32
-tone L/1.flac 1.5 -metadata album=Alb -metadata album_artist=X -metadata track=1
-tone L/2.flac 1.5 -metadata album=Alb -metadata album_artist=X -metadata track=2
 mkdir -p "$M/P"
 i=0
 while [ $i -lt 2100 ]; do
@@ -151,6 +165,10 @@ check "discui connects once MPD is up" "$(mpdup)" 1
 kill "$uipid" && wait "$uipid" 2>/dev/null || true
 uipid=
 m update --wait
+sleep 1.1
+tone L/1.flac 1.5 -metadata album=Alb -metadata album_artist=X -metadata track=1
+tone L/2.flac 1.5 -metadata album=Alb -metadata album_artist=X -metadata track=2
+m update --wait L
 cue_folders
 sleep 1.1
 m update --wait
@@ -340,21 +358,19 @@ tone TG/b.flac 1.5 -metadata disc=1 -metadata track=1
 tone TG/c.flac 1.5 -metadata disc=2 -metadata track=1
 tone TG/d.flac 1.5 -metadata disc=1 -metadata track=3
 m update --wait TG
-tgpl() { mpc -h "$R/mpd.sock" -f %file% playlist TG | tr '\n' ' '; }
+tgpl() { mpc -h "$R/mpd.sock" -f %file% playlist TG 2>/dev/null | tr '\n' ' '; }
 create_tg() {
 	rm -f "$W/data/mpd/playlists/TG.m3u"
 	ui folder "$M/TG"
 	ui tap 180 41
-	sleep 0.8
-	ui tap 180 "$(lib_row 3)"
-	sleep 1
+	tapt "Create playlist"
 }
 start_ui lib.playlist_sort=folder
 create_tg
-check "Create playlist, lib.playlist_sort=folder: folder order" "$(tgpl)" "TG/a.flac TG/b.flac TG/c.flac TG/d.flac "
+check_soon "Create playlist, lib.playlist_sort=folder: folder order" tgpl "TG/a.flac TG/b.flac TG/c.flac TG/d.flac "
 start_ui lib.playlist_sort=tags
 create_tg
-check "Create playlist, lib.playlist_sort=tags: disc and track order" "$(tgpl)" "TG/b.flac TG/a.flac TG/d.flac TG/c.flac "
+check_soon "Create playlist, lib.playlist_sort=tags: disc and track order" tgpl "TG/b.flac TG/a.flac TG/d.flac TG/c.flac "
 
 navs() { printf 'state\n' | socat -t3 - "UNIX-CONNECT:$R/discui.sock" | grep -o 'nav=[^ ]*' | cut -d= -f2; }
 ms() { printf 'status\nclose\n' | socat -t2 - "UNIX-CONNECT:$R/mpd.sock" | sed -n "s/^$1: //p"; }

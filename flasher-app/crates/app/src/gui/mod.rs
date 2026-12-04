@@ -8,7 +8,7 @@ use discfw_flasher_core::image::{self, Flavor, Image};
 use discfw_flasher_core::maskrom::{session, usb};
 use discfw_flasher_core::platform::udev;
 use discfw_flasher_core::serial::{console, update};
-use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, stock};
+use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, release, stock};
 use gpui::{
     App, Bounds, ClipboardItem, Context, FontWeight, Hsla, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions,
     div, prelude::*, px, relative, rgb, size,
@@ -191,7 +191,7 @@ impl Flasher {
         let dialog = if zip {
             rfd::AsyncFileDialog::new().set_title("Choose FiiO's V2.57 update").add_filter("FiiO update (zip)", &["zip"])
         } else {
-            rfd::AsyncFileDialog::new().set_title("Choose a discfw image").add_filter("discfw image (rootfs.squashfs)", &["squashfs"])
+            rfd::AsyncFileDialog::new().set_title("Choose a discfw image").add_filter("discfw image (*.squashfs)", &["squashfs"])
         };
         cx.spawn(async move |this, cx| {
             let Some(file) = dialog.pick_file().await else { return };
@@ -411,13 +411,20 @@ impl Flasher {
             .flex()
             .flex_col()
             .gap_4()
-            .child(title("discfw flasher"))
-            .child(muted("Firmware for the FiiO Snowsky Disc. Every option writes only the system partition; the kernel and recovery stay FiiO's."))
             .children(self.udev_banner(cx))
-            .child(card("a-install", "Install discfw", "Full write over USB in mask-ROM mode. About a minute.").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Install, cx))))
-            .child(card("a-update", "Update discfw", "The player already runs discfw: update it over USB, no buttons to hold.").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Update, cx))))
-            .child(card("a-restore", "Restore stock firmware", "Put FiiO's V2.57 system back (downloads FiiO's update).").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Restore, cx))))
-            .child(div().text_xs().text_color(c(MUTED)).child(format!("discfw-flasher {}", crate::VERSION)))
+            .child(card("a-install", "Install discfw", "Full write over USB in mask-ROM mode").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Install, cx))))
+            .child(card("a-update", "Update discfw", "The player already runs discfw: update it over USB").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Update, cx))))
+            .child(card("a-restore", "Restore stock firmware", "Put stock system back").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Restore, cx))))
+            .child(
+                div()
+                    .id("github")
+                    .text_xs()
+                    .text_color(c(MUTED))
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(c(ACCENT)))
+                    .child(format!("Custom firmwared for Snowsky Disc: github.com/{}", release::REPO))
+                    .on_click(|_, _, cx| cx.open_url(&format!("https://github.com/{}", release::REPO))),
+            )
     }
 
     fn source(&mut self, cx: &mut Context<Self>) -> gpui::Div {
@@ -425,7 +432,7 @@ impl Flasher {
         if self.action == Action::Restore {
             let what = match &self.stock_zip {
                 Some(p) => format!("FiiO update: {}", p.display()),
-                None => "FiiO's V2.57 update will be downloaded from fiio-firmware.fiio.net (105 MB, checked against its known SHA-256).".into(),
+                None => "FiiO's V2.57 update will be downloaded from fiio-firmware.fiio.net".into(),
             };
             d = d
                 .child(title("Restore stock firmware"))
@@ -439,7 +446,7 @@ impl Flasher {
         let heading = if self.action == Action::Install { "Install discfw" } else { "Update discfw" };
         d = d
             .child(title(heading))
-            .child(muted("Choose the discfw image (rootfs.squashfs)."))
+            .child(muted("Choose the discfw image (*.squashfs)"))
             .child(
                 div()
                     .flex()
@@ -483,7 +490,7 @@ impl Flasher {
         let ready;
         if serial {
             d = d.child(title("Connect the player")).child(steps(&[
-                "Turn the player on; it must run discfw in Player mode (not USB DAC).",
+                "Turn the player on; it must run discfw in player mode.",
                 "Connect it to this computer with a USB data cable.",
             ]));
             ready = self.ports.len() == 1;
@@ -507,11 +514,11 @@ impl Flasher {
             });
             #[cfg(windows)]
             if self.driver == discfw_flasher_core::platform::winusb::DriverState::NoDriver {
-                d = d.child(colored("Windows has no driver for the Disc in mask-ROM mode yet.", WARN)).child(
+                d = d.child(colored("Windows has no driver for the Disc in mask-ROM mode yet", WARN)).child(
                     div().flex().child(button("driver", "Install WinUSB driver (administrator)", true, true).on_click(cx.listener(|this, _, _, cx| this.bind_driver(cx)))),
                 );
             }
-            d = d.child(muted("Writes only the rootfs partition, after the Disc proves its kernel and recovery are FiiO V2.57. Takes about a minute (stock: about three); keep USB connected."));
+            d = d.child(muted("Writes only the rootfs partition. Takes about a few minutes. Keep USB connected"));
         }
         if let Some((n, col)) = &self.note {
             d = d.child(colored(n.clone(), *col));
@@ -658,7 +665,7 @@ pub fn run(initial: Option<PathBuf>) {
         let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some("discfw flasher".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some(format!("discfw flasher {}", crate::VERSION).into()), ..Default::default() }),
                 app_id: Some("discfw-flasher".into()),
                 window_min_size: Some(size(px(520.), px(460.))),
                 ..Default::default()
