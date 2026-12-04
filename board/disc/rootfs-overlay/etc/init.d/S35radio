@@ -120,6 +120,7 @@ start() {
 
 stop() {
 	bt_stop
+	$R -s /run/avahi-daemon.respawn avahi-daemon
 	wifi_stop
 }
 

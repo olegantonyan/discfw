@@ -239,7 +239,7 @@ Try it:
 1. On the player: Settings → System → RTP receiver… → Once. It restarts and shows "Waiting for a PC".
 2. On the PC: the sound settings list "Snowsky Disc XXXX 48 kHz" within a few seconds (`pactl list short sinks` or `wpctl status`). Pick one and play something. The player shows "Playing from" and the PC's name. `avahi-browse -rt _pipewire-audio._udp` lists what the player announces.
 3. Not in the list: same network (not a guest network), mDNS allowed in the PC's firewall, `logread | grep -E 'avahi|discrtp'` on the player.
-4. Leaving the mode removes the outputs from the PC at once.
+4. Leaving the mode (or powering off normally) removes the output from the PC at once: the player says goodbye over mDNS before Wi-Fi goes down. If that goodbye never arrives (flat battery, hard reset, a lost packet), the PC keeps the output until its mDNS record expires, up to 75 minutes; PipeWire has no timeout of its own.
 
 On the player, `/usr/libexec/discfw-test/rtptest.sh [SOAK_MIN]` (over SSH) walks through the same steps and checks each one; with SOAK_MIN it also logs the receiver's counters every minute.
 
