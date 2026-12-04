@@ -14,7 +14,7 @@ src/discsys/              discsys (system policy), the discfw command
 src/discui/               discui (LVGL UI), unit tests
 board/disc/               rootfs overlay (init scripts, helpers), post-build and post-image scripts, ABI check
 patches/buildroot/        patches for Buildroot itself
-patches/packages/         patches for Buildroot packages (MPD, mdnsd, glib, linux-headers, brcm-patchram-plus)
+patches/packages/         patches for Buildroot packages (MPD, mdnsd, BlueZ, bluez-alsa, glib, linux-headers, brcm-patchram-plus)
 scripts/                  PC tools: flash, USB shell, test without flashing, Wi-Fi, Bluetooth, PC build and tests
 scripts/device/           test scripts, installed on the player in /usr/libexec/discfw-test/
 test/                     PC UI tests (pytest): harness, scenario tests, crawler, monkey
@@ -100,6 +100,9 @@ Patches:
 | `mpd/0007-update-keep-what-a-cancelled-walk-did-not-visit` | MPD exiting during a scan (power-off) deleted everything the scan had not reached yet |
 | `mdnsd/0001-nsec-for-missing-aaaa` | answer AAAA queries with NSEC (no IPv6) |
 | `shairport-sync/0001-alsa-reopen-instead-of-prepare-after-flush-or-underrun` | the stock DMA driver keeps a stale pointer after stop: AirPlay's flush at the start of playback left the output stalled and silent |
+| `bluez5_utils/0001-a2dp-clear-local-sep-stream-after-rejected-setconf` | after bluez-alsa rejects a headset's configuration, BlueZ kept the stream on that local endpoint, so every later codec switch onto it failed with "Device or resource busy" (upstream ef54133) |
+| `bluez5_utils/0002-a2dp-discover-remote-endpoints-on-every-connection` | BlueZ cached a headset's codecs forever (a headset that connects first is not asked again, a known SEP keeps its cached codec, forgetting the device keeps the cache), so LDAC switched on in a headset's app never showed; now every connection asks, and only the last used codec pair comes from the cache |
+| `bluez-alsa/0001-a2dp-aac-accept-old-rfa-channel-bits` | the Lenovo thinkplus LP23 asks for AAC stereo with the old reserved channel bits set (now 5.1/7.1); bluez-alsa rejected it and the earbuds, when they connected first, stayed without audio |
 | `libglib2/0001-meson-link-test-statx` | uClibc-ng declares `statx`, but the 4.4 headers lack it |
 | `linux-headers/0001-scripts-unifdef-rename-constexpr` | build fix for host gcc 15 (C23) |
 | `brcm-patchram-plus/0001-wait-with-pause-not-sleep-uint-max` | wait with `pause()` instead of a long `sleep()` |
@@ -220,7 +223,7 @@ Then steps 4–6 of [Flash with scripts](#flash-with-scripts). This writes FiiO'
 - Wi-Fi: wpa_supplicant + udhcpc. `wpa_cli` runs `wifi-event`, which gets a new lease when the network changes (udhcpc alone keeps the old one until renewal).
 - Bluetooth: `brcm_patchram_plus` on `ttyS0` (the patch at 3 Mbaud, 0.7 s to `hci0`; if `hci0` is not there in 3 s, a power cycle and stock's 115200 baud, 4.9 s), bluetoothd, bluez-alsa as A2DP source (as A2DP sink in the Bluetooth receiver mode). `bt.autoreconnect=0` runs bluetoothd on a copy of `main.conf` with `ReconnectAttempts = 0` and skips the auto-connect at `bt on`.
 - bluez-alsa codecs: SBC and AAC (fdk-aac) by default, plus `-c aptx -c aptx-hd -c ldac -c opus`. LDAC comes from `package/libldac` (float build: the fixed-point build costs more CPU). Flags from settings: `--sbc-quality` from `bt.sbc_quality`, `--ldac-quality`/`--ldac-abr` from `bt.ldac_quality`. With `bt.battery`, also HFP-AG for the headphone battery.
-- Codec choice: discsys watches bluez-alsa's PCMs over D-Bus. When a headset's codec is not the chosen one (`GetCodecs` lists what it supports), it calls `PCM1.SelectCodec` and pauses MPD around the switch. bluez-alsa rebuilds the transport, so the PCM goes away and comes back.
+- Codec choice: discsys watches bluez-alsa's PCMs over D-Bus. When a headset's codec is not the chosen one (`GetCodecs` lists what it supports; asked again 0.5 s after BlueZ adds or removes one of the headset's endpoints, which can come after the PCM when the headset connected first), it calls `PCM1.SelectCodec` and pauses MPD around the switch. bluez-alsa rebuilds the transport, so the PCM goes away and comes back.
 - discsys waits 2 s after a PCM appears before `SelectCodec`, and retries once. Earlier, it cancels BlueZ's AVDTP Open and crashed bluetoothd 5.79.
 - Headphone buttons: discsys registers with BlueZ as a media player (`Media1.RegisterPlayer`), so no `uinput` is needed.
 

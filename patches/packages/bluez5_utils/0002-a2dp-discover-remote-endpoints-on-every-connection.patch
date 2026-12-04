@@ -1,0 +1,198 @@
+From: discfw
+Subject: [PATCH] a2dp: discover remote endpoints on every connection
+
+The Endpoints cache kept a headset's codecs forever: a headset that starts
+the connection is discovered only when no cached SEP exists, discovery keeps
+the cached capabilities of any known SEID, and removing the device keeps the
+cache. A headset that turns a SEP into LDAC (an app setting) never showed it.
+Load only LastUsed from the cache and resolve it once the SEPs are discovered.
+---
+--- a/profiles/audio/a2dp.c
++++ b/profiles/audio/a2dp.c
+@@ -148,6 +148,8 @@
+ 	struct avdtp *session;
+ 	struct queue *seps;
+ 	struct a2dp_last_used *last_used;
++	uint8_t last_lseid;
++	uint8_t last_rseid;
+ };
+ 
+ static GSList *servers = NULL;
+@@ -2174,123 +2176,13 @@
+ 	return NULL;
+ }
+ 
+-static void load_remote_sep(struct a2dp_channel *chan, GKeyFile *key_file,
+-								char **seids)
+-{
+-	struct a2dp_sep *lsep;
+-	struct a2dp_remote_sep *sep;
+-	struct avdtp_remote_sep *rsep;
+-	uint8_t lseid, rseid;
+-	char *value;
+-	bool update = false;
+-
+-	if (!seids)
+-		return;
+-
+-	for (; *seids; seids++) {
+-		uint8_t type;
+-		uint8_t codec;
+-		uint8_t delay_reporting;
+-		GSList *l = NULL;
+-		char caps[256];
+-		uint8_t data[128];
+-		int i, size;
+-
+-		if (sscanf(*seids, "%02hhx", &rseid) != 1)
+-			continue;
+-
+-		value = g_key_file_get_string(key_file, "Endpoints", *seids,
+-								NULL);
+-		if (!value)
+-			continue;
+-
+-		/* Try loading with delay_reporting first */
+-		if (sscanf(value, "%02hhx:%02hhx:%02hhx:%s", &type, &codec,
+-					&delay_reporting, caps) != 4) {
+-			/* Try old format */
+-			if (sscanf(value, "%02hhx:%02hhx:%s", &type, &codec,
+-								caps) != 3) {
+-				warn("Unable to load Endpoint: seid %u", rseid);
+-				g_free(value);
+-				continue;
+-			}
+-			delay_reporting = false;
+-		}
+-
+-		for (i = 0, size = strlen(caps); i < size; i += 2) {
+-			uint8_t *tmp = data + i / 2;
+-
+-			if (sscanf(caps + i, "%02hhx", tmp) != 1) {
+-				warn("Unable to load Endpoint: seid %u", rseid);
+-				break;
+-			}
+-		}
+-
+-		g_free(value);
+-
+-		if (i != size)
+-			continue;
+-
+-		caps_add_codec(&l, codec, data, size / 2);
+-
+-		rsep = avdtp_register_remote_sep(chan->session, rseid, type, l,
+-							delay_reporting);
+-		if (!rsep) {
+-			warn("Unable to register Endpoint: seid %u", rseid);
+-			continue;
+-		}
+-
+-		sep = register_remote_sep(rsep, chan);
+-		if (!sep) {
+-			avdtp_unregister_remote_sep(chan->session, rsep);
+-			update = true;
+-			continue;
+-		}
+-
+-		sep->from_cache = true;
+-	}
+-
+-	/* Update cache */
+-	if (update)
+-		store_remote_seps(chan);
+-
+-	value = g_key_file_get_string(key_file, "Endpoints", "LastUsed", NULL);
+-	if (!value)
+-		return;
+-
+-	if (sscanf(value, "%02hhx:%02hhx", &lseid, &rseid) != 2) {
+-		warn("Unable to load LastUsed");
+-		g_free(value);
+-		return;
+-	}
+-
+-	g_free(value);
+-
+-	lsep = find_sep_by_seid(chan->server, lseid);
+-	if (!lsep) {
+-		warn("Unable to load LastUsed: lseid %u not found", lseid);
+-		return;
+-	}
+-
+-	sep = queue_find(chan->seps, match_seid, &rseid);
+-	if (!sep) {
+-		warn("Unable to load LastUsed: rseid %u not found", rseid);
+-		return;
+-	}
+-
+-	DBG("LastUsed: lseid %u rseid %u", lseid, rseid);
+-
+-	add_last_used(chan, lsep, sep);
+-}
+-
+ static void load_remote_seps(struct a2dp_channel *chan)
+ {
+ 	struct btd_device *device = chan->device;
+ 	char filename[PATH_MAX];
+ 	char dst_addr[18];
+-	char **keys;
+ 	GKeyFile *key_file;
+-	GError *gerr = NULL;
++	char *value;
+ 
+ 	ba2str(device_get_address(device), dst_addr);
+ 
+@@ -2299,19 +2191,36 @@
+ 			dst_addr);
+ 
+ 	key_file = g_key_file_new();
+-	if (!g_key_file_load_from_file(key_file, filename, 0, &gerr)) {
+-		error("Unable to load key file from %s: (%s)", filename,
+-								gerr->message);
+-		g_error_free(gerr);
+-	}
+-	keys = g_key_file_get_keys(key_file, "Endpoints", NULL, NULL);
++	g_key_file_load_from_file(key_file, filename, 0, NULL);
+ 
+-	load_remote_sep(chan, key_file, keys);
++	value = g_key_file_get_string(key_file, "Endpoints", "LastUsed", NULL);
++	if (value && sscanf(value, "%02hhx:%02hhx", &chan->last_lseid,
++					&chan->last_rseid) != 2)
++		chan->last_lseid = 0;
+ 
+-	g_strfreev(keys);
++	g_free(value);
+ 	g_key_file_free(key_file);
+ }
+ 
++static void restore_last_used(struct a2dp_channel *chan)
++{
++	struct a2dp_sep *lsep;
++	struct a2dp_remote_sep *sep;
++
++	if (chan->last_used || !chan->last_lseid)
++		return;
++
++	lsep = find_sep_by_seid(chan->server, chan->last_lseid);
++	sep = queue_find(chan->seps, match_seid, &chan->last_rseid);
++	chan->last_lseid = 0;
++
++	if (lsep && sep) {
++		DBG("LastUsed: lseid %u rseid %u", avdtp_sep_get_seid(lsep->lsep),
++							chan->last_rseid);
++		add_last_used(chan, lsep, sep);
++	}
++}
++
+ static void avdtp_state_cb(struct btd_device *dev, struct avdtp *session,
+ 					avdtp_session_state_t old_state,
+ 					avdtp_session_state_t new_state,
+@@ -2910,6 +2819,7 @@
+ 
+ 	if (!err) {
+ 		g_slist_foreach(seps, foreach_register_remote_sep, setup->chan);
++		restore_last_used(setup->chan);
+ 
+ 		/* Only store version has been initialized as features like
+ 		 * Delay Reporting may not be queried if the version in

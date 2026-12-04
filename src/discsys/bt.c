@@ -28,6 +28,7 @@
 #define RESUME_WAIT_MS 20000
 #define SWITCH_SETTLE_MS 2000
 #define SWITCH_RETRY_MS 3000
+#define CODECS_REFRESH_MS 500
 #define SWITCH_TRIES 2
 #define RECONNECT_MS 3000
 #define RECONNECT_TRIES 3
@@ -37,7 +38,7 @@
 
 static GDBusObjectManager *om, *ba_om;
 static GDBusConnection *bus;
-static guint agent_id, player_id, scan_src, update_src, resume_src, sync_src;
+static guint agent_id, player_id, scan_src, update_src, resume_src, sync_src, codecs_src;
 static gint64 pair_until;
 static char player_adapter[64], lost_mac[24];
 static int reconnect_tries;
@@ -564,6 +565,31 @@ static void codecs_done(GObject *src, GAsyncResult *res, gpointer data)
 	g_variant_unref(v);
 }
 
+static gboolean codecs_refresh(gpointer data)
+{
+	GDBusInterface *i;
+
+	(void)data;
+	codecs_src = 0;
+	if (!rx() && ba_om && a2dp.path[0] && (i = g_dbus_object_manager_get_interface(ba_om, a2dp.path, BA_PCM))) {
+		g_dbus_proxy_call(G_DBUS_PROXY(i), "GetCodecs", NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, codecs_done, NULL);
+		g_object_unref(i);
+	}
+	return G_SOURCE_REMOVE;
+}
+
+static void sep_changed(GDBusObject *o)
+{
+	const char *dev = strstr(g_dbus_object_get_object_path(o), "/dev_"), *pcm = strstr(a2dp.path, "/dev_");
+	size_t n = strlen("/dev_00_00_00_00_00_00");
+
+	if (!dev || !pcm || strncmp(dev, pcm, n) || !g_str_has_prefix(dev + n, "/sep"))
+		return;
+	if (codecs_src)
+		g_source_remove(codecs_src);
+	codecs_src = g_timeout_add(CODECS_REFRESH_MS, codecs_refresh, NULL);
+}
+
 static void pcm_seen(GDBusObject *o)
 {
 	const char *path = g_dbus_object_get_object_path(o), *dev = strstr(path, "/dev_");
@@ -682,8 +708,8 @@ static void codec_fields(struct kvbuf *b, const char *mac)
 static void on_object(GDBusObjectManager *m, GDBusObject *o, gpointer data)
 {
 	(void)m;
-	(void)o;
 	(void)data;
+	sep_changed(o);
 	player_sync();
 	schedule_update();
 }
