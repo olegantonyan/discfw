@@ -7,7 +7,7 @@
 enum play_state { PS_UNKNOWN, PS_STOP, PS_PLAY, PS_PAUSE };
 enum screen_state { SCR_ON, SCR_DIM, SCR_OFF };
 enum output { OUT_DAC, OUT_BT, OUT_USB };
-enum boot_mode { MODE_PLAYER, MODE_STORAGE, MODE_USBDAC, MODE_BTRX, MODE_AIRPLAY };
+enum boot_mode { MODE_PLAYER, MODE_STORAGE, MODE_USBDAC, MODE_BTRX, MODE_AIRPLAY, MODE_RTP };
 
 struct bat {
 	bool valid;
@@ -30,6 +30,11 @@ struct rx {
 struct airplay {
 	char state[16], client[64], title[128], artist[128], album[128], name[64], ssid[64], ip[20];
 	bool active, remote;
+};
+
+struct rtp {
+	char state[16], name[64], peer[64], addr[20], out[8], ssid[64], ip[20];
+	int rate, bits;
 };
 
 struct sys {
@@ -58,6 +63,7 @@ struct sys {
 	gint64 wifi_used, bt_used;
 	struct rx rx;
 	struct airplay ap;
+	struct rtp rtp;
 };
 
 extern struct sys sys;
@@ -144,6 +150,12 @@ void airplay_fields(struct kvbuf *b);
 void airplay_action(const char *a);
 bool airplay_playing(void);
 int airplay_command(const char *verb, const char *line, struct kvbuf *out, char *err, size_t errlen);
+
+void rtp_init(void);
+void rtp_fields(struct kvbuf *b);
+void rtp_action(const char *a);
+bool rtp_playing(void);
+int rtp_command(const char *verb, const char *line, struct kvbuf *out, char *err, size_t errlen);
 
 void volume_init(void);
 void volume_on_mpd_connect(void);

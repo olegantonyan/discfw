@@ -19,6 +19,7 @@ const char *mode_name(void)
 	       : sys.mode == MODE_USBDAC  ? "usbdac"
 	       : sys.mode == MODE_BTRX    ? "btrx"
 	       : sys.mode == MODE_AIRPLAY ? "airplay"
+	       : sys.mode == MODE_RTP     ? "rtp"
 					  : "player";
 }
 
@@ -124,9 +125,10 @@ int mode_request(const char *name, const char *when, char *err, size_t errlen)
 {
 	bool player = !strcmp(name, "player"), always = !strcmp(when, "always");
 
-	if ((!player && strcmp(name, "storage") && strcmp(name, "usbdac") && strcmp(name, "btrx") && strcmp(name, "airplay")) ||
+	if ((!player && strcmp(name, "storage") && strcmp(name, "usbdac") && strcmp(name, "btrx") && strcmp(name, "airplay") &&
+	     strcmp(name, "rtp")) ||
 	    (when[0] && !always && strcmp(when, "once"))) {
-		snprintf(err, errlen, "usage: mode player|storage|usbdac|btrx|airplay [once|always]");
+		snprintf(err, errlen, "usage: mode player|storage|usbdac|btrx|airplay|rtp [once|always]");
 		return -1;
 	}
 	if (!player && !strcmp(name, mode_name())) {
@@ -137,7 +139,7 @@ int mode_request(const char *name, const char *when, char *err, size_t errlen)
 		snprintf(err, errlen, "no music card");
 		return -1;
 	}
-	if (!strcmp(name, "airplay") && !wifi_saved()) {
+	if ((!strcmp(name, "airplay") || !strcmp(name, "rtp")) && !wifi_saved()) {
 		snprintf(err, errlen, "Set up Wi-Fi first");
 		return -1;
 	}
@@ -174,6 +176,7 @@ void mode_init(void)
 		   : !strcmp(m, "usbdac")  ? MODE_USBDAC
 		   : !strcmp(m, "btrx")    ? MODE_BTRX
 		   : !strcmp(m, "airplay") ? MODE_AIRPLAY
+		   : !strcmp(m, "rtp")     ? MODE_RTP
 					   : MODE_PLAYER;
 	if (sys.mode == MODE_PLAYER)
 		return;

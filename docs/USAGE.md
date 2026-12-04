@@ -152,12 +152,12 @@ Changing `bt.sbc_quality` or `bt.ldac_quality` restarts Bluetooth.
 
 ## Modes
 
-Besides Player, there are four modes: USB storage, USB DAC, Bluetooth receiver and AirPlay receiver. The player restarts into a mode:
+Besides Player, there are five modes: USB storage, USB DAC, Bluetooth receiver, AirPlay receiver and RTP receiver. The player restarts into a mode:
 
 - **Once:** any restart or power-off returns to Player.
 - **Always:** it starts in that mode at every power-on, until you leave with "Back to player".
 
-Enter: Settings → System → USB storage…, USB DAC…, Bluetooth receiver… or AirPlay receiver…, or `discfw mode storage|usbdac|btrx|airplay [once|always]` on the player. `discfw mode player` goes back.
+Enter: Settings → System → USB storage…, USB DAC…, Bluetooth receiver…, AirPlay receiver… or RTP receiver…, or `discfw mode storage|usbdac|btrx|airplay|rtp [once|always]` on the player. `discfw mode player` goes back.
 
 - **USB storage:** the PC sees the whole microSD card as a removable drive, read-write. The USB shell stays. Nothing plays. To leave, eject on the PC, then tap "Back to player". In Once mode it also leaves when the PC ejects the drive or the cable is unplugged. Then it scans the library (`lib.scan_after_usb`, on by default).
 - **USB DAC:** a USB Audio Class 2 sound card "discfw USB DAC": stereo, 32-bit, 32–384 kHz, no DSD. The volume keys and the slider on the screen set the DAC volume. The PC's volume scales the signal. Output goes to the DAC, or to S/PDIF with `audio.spdif` (352.8 and 384 kHz are halved for S/PDIF). There is no USB shell in this mode, so use SSH. Leave with "Back to player".
@@ -170,6 +170,7 @@ Enter: Settings → System → USB storage…, USB DAC…, Bluetooth receiver…
   - It never powers off while a phone is connected. The USB shell stays.
   - On the player: `discfw bt visible on|off`.
 - **AirPlay receiver:** a Mac, iPhone or iPad on the same Wi-Fi plays through the player, as to any AirPlay 2 speaker ([below](#airplay-receiver)).
+- **RTP receiver:** a Linux PC with PipeWire on the same Wi-Fi plays through the player, as to a sound card ([below](#rtp-receiver)).
 - While on USB power, these modes never power off when idle.
 
 ### AirPlay receiver
@@ -194,6 +195,53 @@ Try it from a Mac (no Mac or AirPlay experience needed):
 7. Not in the list: check both are on the same network (`ip addr show wlan0` on the player) and `logread | grep -E 'avahi|nqptp|shairport'` on the player. "Unable to connect": turn off the Mac's firewall for a test (System Settings → Network → Firewall). Music doesn't list it but Control Center does: System Settings → Privacy & Security → Local Network, allow Music.
 
 On the player, `/usr/libexec/discfw-test/airplaytest.sh` (over SSH) walks through the same steps and checks each one.
+
+### RTP receiver
+
+A Linux PC with PipeWire sees the player as a sound output, through PipeWire's own `module-rtp-session`: 24-bit PCM, uncompressed, bit-perfect when the PC leaves the samples alone. Nothing to install on the PC, one config file.
+
+- Needs a saved Wi-Fi network. Wi-Fi is on and Bluetooth off in this mode, whatever `wifi.enabled` and `bt.enabled` say.
+- The player announces one output per sample rate over mDNS: "Snowsky Disc XXXX 44.1 kHz" and "… 48 kHz"; `net.rtp_rates` (Settings → Wi-Fi → RTP sample rates) adds 88.2/96 kHz (`hires`) or up to 192 kHz (`all`). `net.rtp_name` changes the name. No password: anyone on the network can play.
+- Latency is `net.rtp_buffer_ms` (250 ms by default, 100–1000): video lags by that much. Raise it if the sound drops out on a busy Wi-Fi.
+- The PC's clock and the DAC's differ by a few dozen ppm. The player follows the PC by dropping or repeating a single frame now and then (about 2 a second at 50 ppm), so the output is bit-perfect between those frames only.
+- Volume: the player's keys and slider set the DAC volume (`vol.rtp` in `state`); keep the PC's volume at 100 % for bit-perfect output.
+- Play/pause on the player holds the stream (the PC keeps sending; the sound stops until play/pause again or the PC stops). Next and previous show a hint. Unplugging the headphones (`audio.pause_jack_out`) and the sleep timer hold it too.
+- Output goes to the DAC with the active jack's Headphones EQ preset, or to S/PDIF with `audio.spdif`.
+- It powers off when idle only while nothing plays. The USB shell stays.
+- On the player: `discfw rtp` shows the state, `discfw rtp stats` the receiver's counters.
+
+On the PC, once: save this as `~/.config/pipewire/pipewire.conf.d/60-snowsky-disc.conf` and run `systemctl --user restart pipewire`. It adds the player's 48 kHz output.
+
+```
+context.modules = [
+    {   name = libpipewire-module-rtp-session
+        args = {
+            sess.media = "audio"
+            stream.props = {
+                audio.format = "S24BE"
+                audio.rate = 48000
+                audio.channels = 2
+                node.group = "snowsky-disc"
+            }
+        }
+    }
+]
+```
+
+- The module matches only the player output with its own format, rate and channels: the "… 44.1 kHz" output stays unused, and the PC resamples 44.1 kHz files to 48 kHz. Bit-perfect 44.1 kHz or hi-res: one more module per rate (`audio.rate = 44100`, `96000` …), each with its own `node.group`, plus `context.properties = { default.clock.allowed-rates = [ 44100 48000 ] }` so the graph can switch; for 176.4 and 192 kHz also `sess.min-ptime = 1` in `args`.
+- Keep `node.group` and give every module its own. Without it the module puts all its nodes in one group named after the PC, and every node in a group runs whenever one of them does: an idle output would stream silence too, and the player could follow it instead of the one playing. Not `pipewire.dummy` either (the dummy driver's own group): the output would then stream whenever anything uses that driver. Something that links the output to a real sound card (a level meter) can move it to that card's clock; the player re-syncs with a short gap.
+- Bit-perfect: the PC's graph rate, the output's rate and the file's rate must match, PC and app volume at 100 %, nothing else playing.
+- The firewall must allow mDNS (for example `firewall-cmd --permanent --add-service=mdns && firewall-cmd --reload`). Nothing else: the player only answers packets the PC sent.
+- Harmless side effects: the module also announces the PC itself under its host name, and the player output also creates an unused input device on the PC.
+
+Try it:
+
+1. On the player: Settings → System → RTP receiver… → Once. It restarts and shows "Waiting for a PC".
+2. On the PC: the sound settings list "Snowsky Disc XXXX 48 kHz" within a few seconds (`pactl list short sinks` or `wpctl status`). Pick one and play something. The player shows "Playing from" and the PC's name. `avahi-browse -rt _pipewire-audio._udp` lists what the player announces.
+3. Not in the list: same network (not a guest network), mDNS allowed in the PC's firewall, `logread | grep -E 'avahi|discrtp'` on the player.
+4. Leaving the mode removes the outputs from the PC at once.
+
+On the player, `/usr/libexec/discfw-test/rtptest.sh [SOAK_MIN]` (over SSH) walks through the same steps and checks each one; with SOAK_MIN it also logs the receiver's counters every minute.
 
 ## Battery and power
 

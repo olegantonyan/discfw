@@ -108,6 +108,12 @@ bool action_run(const char *a)
 		return true;
 	} else if (sys.mode == MODE_AIRPLAY && (!strcmp(a, "bt") || !strcmp(a, "wifi"))) {
 		ev_toast(a[0] == 'b' ? "Bluetooth is off in AirPlay mode" : "Wi-Fi stays on in AirPlay mode");
+	} else if (sys.mode == MODE_RTP && (!strcmp(a, "play_pause") || !strcmp(a, "next") || !strcmp(a, "prev"))) {
+		rtp_action(a);
+	} else if (sys.mode == MODE_RTP && (!strncmp(a, "seek_", 5) || !strcmp(a, "order"))) {
+		return true;
+	} else if (sys.mode == MODE_RTP && (!strcmp(a, "bt") || !strcmp(a, "wifi"))) {
+		ev_toast(a[0] == 'b' ? "Bluetooth is off in RTP mode" : "Wi-Fi stays on in RTP mode");
 	} else if (!strcmp(a, "play_pause")) {
 		toggle_play();
 	} else if (!strcmp(a, "next") || !strcmp(a, "prev")) {

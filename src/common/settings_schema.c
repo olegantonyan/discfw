@@ -141,6 +141,9 @@ const struct set_def set_defs[] = {
 	B("net.ssh", "1", "wifi", "SSH / SFTP"),
 	S("net.ssh_password", "", "wifi", "SSH password"),
 	S("net.airplay_name", "", "wifi", "AirPlay name"),
+	S("net.rtp_name", "", "wifi", "RTP receiver name"),
+	E("net.rtp_rates", "base", "base=44.1 + 48 kHz|hires=Up to 96 kHz|all=Up to 192 kHz", "wifi", "RTP sample rates"),
+	I("net.rtp_buffer_ms", "250", 100, 1000, 50, "wifi", "RTP buffer", "ms"),
 
 	B("bt.enabled", "0", "bluetooth", "Bluetooth"),
 	B("bt.autoreconnect", "1", "bluetooth", "Reconnect automatically"),

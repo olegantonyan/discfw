@@ -1,0 +1,208 @@
+#!/bin/sh
+# RTP receiver mode on the host: discsys --fake-hw driven through the discfw CLI and the headless discui mode screen,
+# first with a fake stream (entering the mode, refused without a saved Wi-Fi network; vol.rtp; !rtp events; play key,
+# headphone unplug and sleep timer hold; the waiting, playing and paused screens), then with the real discrtp (--host,
+# file output) fed by test/rtpsend, which plays PipeWire's side of the rtp-session handshake: bit-exact output at 48 and
+# 44.1 kHz, reports to discsys, hold/resume and the sleep timer through discrtp's socket, a discrtp restart mid-stream.
+# Needs socat.
+# Usage: scripts/host-rtptest [SHOTDIR] (screenshots of the screens go there when given)
+set -e
+TOP=$(cd "$(dirname "$0")/.." && pwd)
+S=$TOP/output/${HOST_OUT_NAME:-host-discfw}/src
+B=$S/discsys
+UI=$S/discui/discui
+"$TOP/scripts/host-build" discsys > /dev/null
+"$TOP/scripts/host-build" discrtp > /dev/null
+[ -x "$UI" ] || "$TOP/scripts/host-build" discui > /dev/null
+W=$(mktemp -d)
+R=$(mktemp -d -p "${XDG_RUNTIME_DIR:-/tmp}" dot.XXXX)
+SHOTS=${1:-}
+PORT=$((40000 + ($$ % 2000) * 8))
+pass=0
+fail=0
+syspid=
+uipid=
+rtppid=
+sendpid=
+
+cleanup() {
+	for p in $sendpid $rtppid $uipid $syspid; do
+		kill "$p" 2>/dev/null || :
+	done
+	rm -rf "$W" "$R"
+}
+trap cleanup EXIT INT TERM
+
+export DISC_RUN_DIR=$R DISC_DATA_DIR=$W/data DISC_MINUTE_MS=500 ASAN_OPTIONS=detect_leaks=0
+d() { "$B/discfw" "$@"; }
+field() { d "$1" | grep -o " $2=[^ ]*" | cut -d= -f2; }
+vol() { field state vol; }
+rtpstate() { field rtp rtpstate; }
+ui() { printf '%s\n' "$*" | socat -t3 - "UNIX-CONNECT:$R/discui.sock"; }
+screen_has() { ui dump | grep -c "$1" || true; }
+check() {
+	if [ "$2" = "$3" ]; then
+		pass=$((pass + 1))
+		echo "PASS $1"
+	else
+		fail=$((fail + 1))
+		echo "FAIL $1"
+		echo "  got:  $2"
+		echo "  want: $3"
+	fi
+}
+until_eq() {
+	i=0
+	while [ "$($1)" != "$2" ] && [ $i -lt ${4:-40} ]; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+	check "$3" "$($1)" "$2"
+}
+wait_sock() {
+	i=0
+	while [ ! -S "$1" ] && [ $i -lt 40 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+}
+start_sys() {
+	rm -f "$R/discsys.sock"
+	"$B/discsys" --fake-hw >> "$W/discsys.log" 2>&1 &
+	syspid=$!
+	wait_sock "$R/discsys.sock"
+}
+start_rtp() {
+	rm -f "$R/discrtp.sock"
+	"$S/discrtp/discrtp" --host --no-mdns --out "file:$W/out.raw" --port-base $PORT >> "$W/discrtp.log" 2>&1 &
+	rtppid=$!
+	wait_sock "$R/discrtp.sock"
+}
+send() { "$S/discrtp/test/rtpsend" 127.0.0.1 "$@"; }
+
+mkdir -p "$W/data/wifi"
+: > "$W/data/settings"
+start_sys
+check "mode rtp refused without a saved Wi-Fi network" "$(d mode rtp once)" "err msg=Set%20up%20Wi-Fi%20first"
+printf 'ctrl_interface=/run/wpa_supplicant\nnetwork={\n\tssid="Home"\n}\n' > "$W/data/wifi/wpa_supplicant.conf"
+d mode rtp once > /dev/null
+wait "$syspid" 2>/dev/null || true
+syspid=
+check "mode.next written" "$(cat "$W/data/mode.next")" rtp
+
+mv "$W/data/mode.next" "$R/discfw.mode"
+echo Home > "$R/dhcp.wlan0.ssid"
+start_sys
+check "discsys in rtp mode" "$(field state mode)" rtp
+until_eq rtpstate idle "idle at start"
+check "Wi-Fi line from the DHCP lease" "$(field rtp rtpssid) $(field rtp rtpip)" "Home 192.0.2.10"
+check "airplay command refused in RTP mode" "$(d airplay)" "err msg=not%20in%20AirPlay%20mode"
+
+d watch > "$W/watch.log" 2>&1 &
+watchpid=$!
+sleep 0.3
+d jack plug 35 > /dev/null
+d rtp fake start Laptop 48000 > /dev/null
+until_eq rtpstate playing "fake stream starts"
+d vol 33 > /dev/null
+check "player keys set the player volume" "$(vol)" 33
+sleep 0.2
+kill "$watchpid"
+check "!rtp event with the peer" "$(grep -c '^!rtp rtpstate=playing .*rtppeer=Laptop' "$W/watch.log")" 1
+
+d action next > /dev/null
+check "next key: no change" "$(rtpstate)" playing
+d action play_pause > /dev/null
+until_eq rtpstate held "play key holds"
+d action play_pause > /dev/null
+until_eq rtpstate playing "play key resumes"
+
+rm -f "$R/discui.sock"
+DISCUI_ROTATE=0 "$UI" --host >> "$W/discui.log" 2>&1 &
+uipid=$!
+wait_sock "$R/discui.sock"
+sleep 1
+check "screen: playing from the peer" "$(screen_has 'Playing from Laptop')" 1
+check "screen: rate and depth" "$(screen_has '48 kHz · 24-bit')" 1
+check "screen: no prev/next buttons" "$(ui dump | grep -c "$(printf '\357\201\210')" || true)" 0
+[ -n "$SHOTS" ] && mkdir -p "$SHOTS" && ui shot "$SHOTS/rtp-playing.png" > /dev/null
+
+d jack unplug 35 > /dev/null
+until_eq rtpstate held "headphone unplug holds"
+sleep 0.5
+check "screen: paused" "$(screen_has 'Paused · Laptop')" 1
+d jack plug 35 > /dev/null
+d action play_pause > /dev/null
+until_eq rtpstate playing "resumed after the unplug"
+d sleep 1 > /dev/null
+until_eq rtpstate held "sleep timer holds"
+d rtp fake stop > /dev/null
+until_eq rtpstate idle "fake stream ends"
+sleep 0.5
+check "screen: waiting" "$(screen_has 'Waiting for a PC')" 1
+check "screen: Wi-Fi line" "$(screen_has 'Wi-Fi: Home')" 1
+[ -n "$SHOTS" ] && ui shot "$SHOTS/rtp-waiting.png" > /dev/null
+kill "$uipid"
+wait "$uipid" 2>/dev/null || true
+uipid=
+
+kill "$syspid"
+wait "$syspid" 2>/dev/null || true
+start_sys
+check "vol.rtp kept across restarts" "$(vol)" 33
+
+d set net.rtp_name "Desk Disc" > /dev/null
+i=0
+while ! grep -q '^net.rtp_name=' "$W/data/settings" && [ $i -lt 100 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+start_rtp
+name() { field rtp rtpname; }
+until_eq name Desk%20Disc "discrtp reports its name"
+send $((PORT + 2)) --seconds 4 --name laptop --expect "$W/exp48.raw" > "$W/send48.log" 2>&1 &
+sendpid=$!
+until_eq rtpstate playing "48 kHz stream playing" 30
+check "peer and rate" "$(field rtp rtppeer) $(field rtp rtprate) $(field rtp rtpbits) $(field rtp rtpout)" "laptop 48000 24 file"
+check "stats from discrtp" "$(d rtp stats | grep -c ' packets=[1-9]')" 1
+wait "$sendpid"
+sendpid=
+check "handshake" "$(grep -c '^handshake ok' "$W/send48.log")" 1
+until_eq rtpstate idle "BY ends the stream" 30
+sleep 0.3
+check "48 kHz bit-exact" "$("$S/discrtp/test/rtpcmp" "$W/exp48.raw" "$W/out.raw" > "$W/cmp48.log"; echo $?)" 0
+mv "$W/out.raw" "$W/out48.raw"
+
+send "$PORT" --rate 44100 --seconds 3 --name laptop --expect "$W/exp44.raw" > "$W/send44.log" 2>&1
+until_eq rtpstate idle "44.1 kHz stream ended" 30
+sleep 0.3
+check "44.1 kHz bit-exact" "$("$S/discrtp/test/rtpcmp" "$W/exp44.raw" "$W/out.raw" > "$W/cmp44.log"; echo $?)" 0
+
+send $((PORT + 2)) --seconds 12 --name laptop > "$W/send-hold.log" 2>&1 &
+sendpid=$!
+until_eq rtpstate playing "stream for hold/resume" 30
+d action play_pause > /dev/null
+until_eq rtpstate held "play key holds through discrtp"
+check "stats: held" "$(d rtp stats | grep -o ' state=[a-z]*')" " state=held"
+d action play_pause > /dev/null
+until_eq rtpstate playing "play key resumes through discrtp" 30
+d sleep 1 > /dev/null
+until_eq rtpstate held "sleep timer holds through discrtp"
+d rtp resume > /dev/null
+until_eq rtpstate playing "rtp resume" 30
+kill "$rtppid"
+wait "$rtppid" 2>/dev/null || true
+until_eq rtpstate idle "discrtp exit reports idle"
+start_rtp
+until_eq rtpstate playing "restarted discrtp adopts the running stream" 30
+wait "$sendpid"
+sendpid=
+until_eq rtpstate idle "stream after the restart ends" 40
+kill "$rtppid"
+wait "$rtppid" 2>/dev/null || true
+rtppid=
+
+check "no sanitizer errors" "$(grep -c 'ERROR: AddressSanitizer\|runtime error' "$W/discsys.log" "$W/discui.log" "$W/discrtp.log" | awk -F: '{s += $2} END {print s}')" 0
+[ "$fail" = 0 ] || { echo "--- discrtp.log"; tail -30 "$W/discrtp.log"; cat "$W"/cmp*.log 2>/dev/null; }
+echo "$pass passed, $fail failed"
+[ "$fail" = 0 ]

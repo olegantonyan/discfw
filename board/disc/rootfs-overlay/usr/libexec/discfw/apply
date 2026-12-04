@@ -4,12 +4,13 @@ L=/usr/libexec/discfw
 v=$(discfw cfg "$1")
 mode=$(cat /run/discfw.mode 2>/dev/null)
 [ "$mode" = btrx ] && case "$1" in bt.*) exit 0 ;; esac
-[ "$mode" = airplay ] && case "$1" in bt.* | wifi.enabled) exit 0 ;; esac
+case "$mode" in airplay | rtp) case "$1" in bt.* | wifi.enabled) exit 0 ;; esac ;; esac
 case "$1" in
 wifi.enabled) [ "$v" = 1 ] && $L/wifi on || $L/wifi off ;;
 bt.enabled | bt.battery | bt.sbc_quality | bt.ldac_quality) [ "$(discfw cfg bt.enabled)" = 1 ] && $L/bt on || $L/bt off ;;
-net.mpd | net.mpd_password | play.replaygain | audio.spdif) killall mpd bluealsa-aplay shairport-sync 2>/dev/null ;;
+net.mpd | net.mpd_password | play.replaygain | audio.spdif) killall mpd bluealsa-aplay shairport-sync discrtp 2>/dev/null ;;
 net.airplay_name) [ "$mode" != airplay ] || killall shairport-sync 2>/dev/null ;;
+net.rtp_name | net.rtp_rates | net.rtp_buffer_ms) [ "$mode" != rtp ] || killall discrtp 2>/dev/null ;;
 net.ssh | net.ssh_password) /etc/init.d/S50dropbear restart ;;
 lib.cue_charset) $L/library recue ;;
 time.ntp) [ "$v" = 1 ] && [ -e /run/dhcp.wlan0.ssid ] && $L/ntp start || $L/ntp stop ;;

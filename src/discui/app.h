@@ -74,6 +74,10 @@ struct sysstate {
 		char state[16], client[64], title[128], artist[128], album[128], name[64], ssid[64], ip[20];
 		bool remote;
 	} ap;
+	struct {
+		char state[16], name[64], peer[64], ssid[64], ip[20], out[8];
+		int rate, bits;
+	} rtp;
 	int sleep_left;
 	bool powered;
 	char profile[16];

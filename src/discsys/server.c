@@ -112,6 +112,8 @@ static void snapshot(struct client *cl, const char *tag)
 	}
 	if (sys.mode == MODE_AIRPLAY)
 		airplay_fields(&b);
+	if (sys.mode == MODE_RTP)
+		rtp_fields(&b);
 	kv_int(&b, "sleep", sys.sleep_left_s);
 	power_status(&b);
 	reply(cl, &b);
@@ -305,11 +307,11 @@ static void handle(struct client *cl, char *line)
 			ok(cl);
 		}
 		kv_free(&out);
-	} else if (!strcmp(cmd, "airplay")) {
+	} else if (!strcmp(cmd, "airplay") || !strcmp(cmd, "rtp")) {
 		char e[160] = "";
 		struct kvbuf out;
 		kv_init(&out);
-		if (airplay_command(a1, line, &out, e, sizeof(e))) {
+		if ((cmd[0] == 'a' ? airplay_command : rtp_command)(a1, line, &out, e, sizeof(e))) {
 			err(cl, e);
 		} else {
 			lc_puts(&cl->c, out.s ? out.s : "");

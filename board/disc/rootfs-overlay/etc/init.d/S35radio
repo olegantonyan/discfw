@@ -11,8 +11,8 @@ mode() { cat /run/discfw.mode 2>/dev/null; }
 btrx() { [ "$(mode)" = btrx ]; }
 on() {
 	case "$1:$(mode)" in
-	wifi:airplay) return 0 ;;
-	bluetooth:airplay) return 1 ;;
+	wifi:airplay | wifi:rtp) return 0 ;;
+	bluetooth:airplay | bluetooth:rtp) return 1 ;;
 	bluetooth:btrx) return 0 ;;
 	esac
 	[ -e "$S/$1/enabled" ]

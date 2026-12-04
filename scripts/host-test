@@ -81,10 +81,10 @@ unit() {
 shell_tests() {
 	rc=0
 	mkdir -p "$OUT/shell"
-	for t in host-outputtest host-foldertest host-lyricstest host-airplaytest; do
+	for t in host-outputtest host-foldertest host-lyricstest host-airplaytest host-rtptest; do
 		log=$OUT/shell/$t.log
 		args=
-		case $t in host-lyricstest | host-airplaytest) args=$OUT/shell/$t-shots ;; esac
+		case $t in host-lyricstest | host-airplaytest | host-rtptest) args=$OUT/shell/$t-shots ;; esac
 		if "$TOP/scripts/$t" $args > "$log" 2>&1; then
 			note "  - $t: $(tail -1 "$log")"
 		else

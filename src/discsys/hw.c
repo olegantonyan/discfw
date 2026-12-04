@@ -91,6 +91,11 @@ static void on_jack(bool plugged)
 		airplay_action("pause");
 		return;
 	}
+	if (!plugged && sys.mode == MODE_RTP && rtp_playing() && set_get_bool("audio.pause_jack_out")) {
+		logmsg(LOG_INFO, "headphones unplugged, holding the RTP stream");
+		rtp_action("pause");
+		return;
+	}
 	if (plugged || sys.mode != MODE_PLAYER || sys.output != OUT_DAC || sys.play != PS_PLAY || !set_get_bool("audio.pause_jack_out"))
 		return;
 	logmsg(LOG_INFO, "headphones unplugged, pausing");

@@ -13,7 +13,7 @@ Highlights:
 - Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset; headphone battery level, buttons, absolute volume.
 - CUE sheets, even broken ones and old Windows encodings.
 - Lyrics from the card: synced LRC and plain text from tags. Tap the cover, swipe to the lyrics.
-- USB storage mode, USB DAC mode, Bluetooth receiver mode, AirPlay 2 receiver mode, S/PDIF output on the 3.5 mm jack.
+- USB storage mode, USB DAC mode, Bluetooth receiver mode, AirPlay 2 receiver mode, RTP receiver mode (a Linux PC with PipeWire plays through the player), S/PDIF output on the 3.5 mm jack.
 - External USB DAC on the USB-C port: sound moves to it when it is plugged in, with the DAC's own volume control and its own EQ preset.
 - Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) can control the player, also over a phone's Wi-Fi hotspot.
 - mDNS: find the player on the network by name.
@@ -119,6 +119,7 @@ How to build discfw: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#build).
 | USB storage | yes | yes |
 | USB DAC mode | PCM, DSD (DoP) | PCM |
 | AirPlay receiver | yes | AirPlay 2 |
+| RTP receiver (Linux PC with PipeWire) | no | yes, 24-bit, 44.1–192 kHz |
 | DLNA, Roon Ready, QPlay | yes | no |
 | Phone app | FiiO Control | any [MPD client](https://musicpd.org/clients) |
 | SSH, SFTP | no | yes |
@@ -157,7 +158,7 @@ Start scripts, in order:
 | `S01splash` | keeps the logo on screen and adds a progress bar |
 | `S10mdev` | handles device events, such as a microSD card put in |
 | `S11modules` | mounts FiiO's recovery system (`mtd4`) read-only at `/fiio`; checks FiiO's kernel modules by SHA-256 and loads them |
-| `S13data` | mounts the data partition (`mtd7`) at `/usr/data`; sets the clock; picks this boot's mode: Player, USB storage, USB DAC, Bluetooth receiver or AirPlay |
+| `S13data` | mounts the data partition (`mtd7`) at `/usr/data`; sets the clock; picks this boot's mode: Player, USB storage, USB DAC, Bluetooth receiver, AirPlay or RTP |
 | `S14usbgadget` | sets up what a PC sees on USB: a serial port for the shell; in USB storage mode also the microSD card; in USB DAC mode only a sound card |
 | `S20sdcard` | mounts the microSD card read-only at `/media/sd` |
 | `S30dbus-daemon` | starts the system message bus (D-Bus) |
@@ -173,7 +174,7 @@ Then init starts the services in `/etc/inittab`:
 | `discd` | drives the DAC, the charger, the battery gauge and the headphone jacks |
 | `discsys` | system policy: buttons, screen, power, settings, Wi-Fi, Bluetooth, volume, audio output |
 | `mpd-run` | runs MPD, the music player (Player mode only) |
-| `mode-run` | in USB DAC, Bluetooth receiver and AirPlay modes: plays the sound from the PC, phone or Mac |
+| `mode-run` | in USB DAC, Bluetooth receiver, AirPlay and RTP modes: plays the sound from the PC, phone or Mac |
 | `discui` | the UI |
 | `guard` | watches for crashes and flash read errors; saves the clock every 10 minutes |
 | `getty` | a root shell on the USB serial port and on the UART |

@@ -8,7 +8,7 @@ from harness.util import until
 pytestmark = pytest.mark.ui
 
 MODES = [("USB storage…", "storage"), ("USB DAC…", "usbdac"), ("Bluetooth receiver…", "btrx"),
-         ("AirPlay receiver…", "airplay")]
+         ("AirPlay receiver…", "airplay"), ("RTP receiver…", "rtp")]
 EXTRA_SETTINGS = {"audio.vol_step": "7", "play.order": "random", "ui.index": "0", "net.airplay_name": "Den",
                   "time.zone": "Europe/Berlin", "keys.play.short.on": "next"}
 
@@ -64,7 +64,7 @@ def test_power_action_cancel_does_nothing(stack, ui, label):
 @pytest.mark.parametrize("when, file", [("Once", "mode.next"), ("Always", "mode.default")])
 @pytest.mark.parametrize("label, mode", MODES, ids=[m for _, m in MODES])
 def test_mode_row_restarts_into_mode(make_stack, label, mode, when, file):
-    stack = make_stack(wifi=mode == "airplay")
+    stack = make_stack(wifi=mode in ("airplay", "rtp"))
     ui = stack.ui
     st = open_confirm(ui, "system", label, "choice")
     assert st["modalt"].startswith("Restart as")
@@ -79,8 +79,9 @@ def test_mode_row_restarts_into_mode(make_stack, label, mode, when, file):
     assert not os.path.exists(os.path.join(stack.data, other))
 
 
-def test_airplay_mode_refused_without_wifi(stack, ui):
-    open_confirm(ui, "system", "AirPlay receiver…", "choice")
+@pytest.mark.parametrize("label", ["AirPlay receiver…", "RTP receiver…"])
+def test_receiver_mode_refused_without_wifi(stack, ui, label):
+    open_confirm(ui, "system", label, "choice")
     toasts = ui.state()["toastn"]
     ui.tapt("Once")
     wait_toast(ui, "Set up Wi-Fi first", toasts)

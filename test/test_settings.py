@@ -157,7 +157,7 @@ def test_page_lists_schema_settings_in_order(ui, dsys, page):
     assert at == sorted(at), texts
     for e in entries(page):
         sub = rows[texts.index(e["label"])].sub
-        if e["key"] == "net.airplay_name" and not vals[e["key"]]:
+        if e["key"] in ("net.airplay_name", "net.rtp_name") and not vals[e["key"]]:
             assert sub.startswith("Snowsky Disc"), sub
         else:
             assert shows(sub, value_text(e, vals[e["key"]])), (e["key"], sub)
@@ -286,17 +286,18 @@ def test_password_rows_are_masked(stack, ui, dsys, key):
     assert "••••••••" in texts
 
 
-def test_airplay_name_falls_back_to_generated_name(stack, ui, dsys):
+@pytest.mark.parametrize("key, label", [("net.airplay_name", "AirPlay name"), ("net.rtp_name", "RTP receiver name")])
+def test_receiver_name_falls_back_to_generated_name(stack, ui, dsys, key, label):
     ui.page("wifi")
-    generated = row(ui, "AirPlay name").sub
+    generated = row(ui, label).sub
     assert generated.startswith("Snowsky Disc")
-    open_row(ui, "AirPlay name")
+    open_row(ui, label)
     assert generated in ui.texts("top")
     ui.type("Den")
-    wait_row(ui, "AirPlay name", "Den")
-    assert dsys.get("net.airplay_name") == "Den"
-    dsys.reset("net.airplay_name")
-    wait_row(ui, "AirPlay name", generated)
+    wait_row(ui, label, "Den")
+    assert dsys.get(key) == "Den"
+    dsys.reset(key)
+    wait_row(ui, label, generated)
 
 
 @pytest.mark.parametrize("key, start, presses", [("audio.vol_step", "10", "plus"), ("audio.vol_step", "1", "minus"),

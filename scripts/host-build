@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build discfw components for the host into output/host-discfw (HOST_OUT_NAME overrides): unit tests, discsys --fake-hw, headless discui.
-# Usage: scripts/host-build [test|test-asan|discsys|discui|all]
+# Usage: scripts/host-build [test|test-asan|discsys|discrtp|discui|all]
 set -ef
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 O=$TOP/output/${HOST_OUT_NAME:-host-discfw}
@@ -11,7 +11,7 @@ J=-j$(nproc)
 SAN="-fsanitize=address,undefined"
 mkdir -p "$O"
 SKIP="--exclude compile_flags.txt --exclude *.o --exclude *.a --exclude *.so --include test_*.c --exclude test_* --exclude lyricsdump"
-rsync -a --delete $SKIP --exclude /discd/discd --exclude /discd/discctl --exclude /discd/discuac --exclude /discsys/discsys --exclude /discsys/discfw --exclude /discui/discui "$TOP/src/" "$O/src/"
+rsync -a --delete $SKIP --exclude /discd/discd --exclude /discd/discctl --exclude /discd/discuac --exclude /discsys/discsys --exclude /discsys/discfw --exclude /discrtp/discrtp --exclude /discrtp/test/rtpsend --exclude /discrtp/test/rtpcmp --exclude /discui/discui "$TOP/src/" "$O/src/"
 EXTRA="EXTRA_CFLAGS=-I$O/src/common/include -g -O0 $SAN"
 LDX="EXTRA_LDFLAGS=-L$O/libsan $SAN"
 make -s -C "$O/src/common" $J CFLAGS="-g -O1" all test
@@ -51,6 +51,16 @@ discui() {
 	make -s -C "$O/src/discui" $J host "$EXTRA" "$LDX" HOST_LVGL="$O/lvgl" LV_CONF_DIR="$TOP/package/lvgl"
 }
 
+discrtp() {
+	libsan
+	make -s -B -C "$O/src/discrtp" $J "$EXTRA" "$LDX" discrtp test/rtpsend test/rtpcmp
+}
+
+discrtp_test() {
+	libsan
+	make -s -C "$O/src/discrtp" "EXTRA_CFLAGS=-I$O/src/common/include -g -O1 $SAN" "$LDX" test
+}
+
 discui_test() {
 	lvgl
 	libsan
@@ -58,7 +68,10 @@ discui_test() {
 }
 
 case "${1:-all}" in
-test) if [ -d "$O/src/discui/test" ]; then discui_test; fi ;;
+test)
+	discrtp_test
+	if [ -d "$O/src/discui/test" ]; then discui_test; fi
+	;;
 test-asan)
 	A=$O/asan
 	rsync -a --delete $SKIP "$TOP/src/common/" "$A/"
@@ -68,12 +81,14 @@ discsys)
 	libsan
 	make -s -B -C "$O/src/discsys" $J "$EXTRA" "$LDX"
 	;;
+discrtp) discrtp ;;
 discui) discui ;;
 all)
 	libsan
 	make -s -B -C "$O/src/discd" $J "$EXTRA" "$LDX" discd discctl discuac
 	make -s -B -C "$O/src/discd" "EXTRA_CFLAGS=-I$O/src/common/include -g" "EXTRA_LDFLAGS=-L$O/src/common" libasound_module_pcm_disc_eq.so
 	make -s -B -C "$O/src/discsys" $J "$EXTRA" "$LDX"
+	discrtp
 	discui
 	;;
 esac

@@ -41,7 +41,7 @@ enum kind { R_SET, R_ACTION, R_INFO, R_PAGE, R_KV, R_HEADER };
 
 enum action {
 	A_SCAN, A_RESCAN, A_LIB_RESET, A_STORAGE, A_USBDAC, A_REBOOT, A_POWEROFF, A_RESET_UI, A_RESET_SETTINGS, A_ZONE, A_PROFILE,
-	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS
+	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_RTP, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS
 };
 
 struct srow {
@@ -115,7 +115,7 @@ const struct screen_ops scr_settings = { .name = "settings", .create = root_crea
 
 static void wlan_mac(char *out, size_t len);
 
-static const char *airplay_name(const char *v)
+static const char *receiver_name(const char *v)
 {
 	static char name[32];
 	char mac[32];
@@ -134,7 +134,7 @@ static const char *str_value(const struct set_def *d)
 {
 	const char *v = set_get(d->key);
 
-	return strcmp(d->key, "net.airplay_name") ? v : airplay_name(v);
+	return strcmp(d->key, "net.airplay_name") && strcmp(d->key, "net.rtp_name") ? v : receiver_name(v);
 }
 
 static void value_text(const struct set_def *d, char *out, size_t len)
@@ -259,6 +259,7 @@ static void system_rows(struct spage *p)
 	add_action(p, A_USBDAC, "USB DAC…", NULL);
 	add_action(p, A_BTRX, "Bluetooth receiver…", NULL);
 	add_action(p, A_AIRPLAY, "AirPlay receiver…", NULL);
+	add_action(p, A_RTP, "RTP receiver…", NULL);
 	add_action(p, A_REBOOT, "Reboot", NULL);
 	add_action(p, A_POWEROFF, "Power off", NULL);
 	add_action(p, A_RESET_UI, "Forget folder positions…", NULL);
@@ -751,6 +752,10 @@ static void click(void *ctx, int idx)
 	case A_AIRPLAY:
 		ui_choice("Restart as an AirPlay receiver? A Mac or iPhone on this Wi-Fi plays through this player.", "Once", "Always", mode_picked,
 			  "airplay");
+		break;
+	case A_RTP:
+		ui_choice("Restart as an RTP receiver? A Linux PC with PipeWire on this Wi-Fi plays through this player.", "Once", "Always",
+			  mode_picked, "rtp");
 		break;
 	case A_REBOOT:
 		ui_confirm("Reboot now?", "Reboot", do_power, "reboot");

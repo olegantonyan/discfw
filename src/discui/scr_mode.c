@@ -7,7 +7,7 @@
 
 #define ALWAYS "Starts at every power-on."
 
-enum kind { K_STORAGE, K_USBDAC, K_BTRX, K_AIRPLAY };
+enum kind { K_STORAGE, K_USBDAC, K_BTRX, K_AIRPLAY, K_RTP };
 
 static lv_obj_t *status, *detail, *vol, *title, *artist, *controls, *play_lbl, *pair, *wifi;
 static enum kind kind;
@@ -45,6 +45,43 @@ static void refresh_btrx(bool spdif)
 	lv_obj_set_hidden(pair, phone || app.sys.rx.visible);
 }
 
+static void wifi_line(const char *ssid, const char *ip)
+{
+	char line[160];
+
+	if (ip[0])
+		snprintf(line, sizeof(line), "Wi-Fi: %s · %s", ssid[0] ? ssid : "?", ip);
+	else
+		snprintf(line, sizeof(line), "Connecting to Wi-Fi…");
+	lv_label_set_text(wifi, line);
+}
+
+static void refresh_rtp(bool spdif)
+{
+	const char *st = app.sys.rtp.state, *who = app.sys.rtp.peer[0] ? app.sys.rtp.peer : "a PC";
+	bool idle = !st[0] || !strcmp(st, "idle"), held = !strcmp(st, "held");
+	char line[160], rate[16];
+
+	lv_label_set_text(title, app.sys.rtp.name[0] ? app.sys.rtp.name : "RTP receiver");
+	if (idle)
+		snprintf(line, sizeof(line), "Waiting for a PC");
+	else
+		snprintf(line, sizeof(line), "%s %s", held ? "Paused ·" : "Playing from", who);
+	lv_label_set_text(status, line);
+	if (!idle && app.sys.rtp.rate) {
+		rate_text(rate, sizeof(rate), app.sys.rtp.rate);
+		snprintf(line, sizeof(line), "%s · %d-bit%s", rate, app.sys.rtp.bits ? app.sys.rtp.bits : 24, spdif ? " · S/PDIF" : "");
+	} else {
+		snprintf(line, sizeof(line), "%s", spdif ? "S/PDIF, fixed level" : "");
+	}
+	lv_label_set_text(detail, line);
+	lv_label_set_text(artist, "");
+	lv_label_set_text(play_lbl, held ? LV_SYMBOL_PLAY : LV_SYMBOL_PAUSE);
+	lv_obj_set_hidden(controls, idle);
+	wifi_line(app.sys.rtp.ssid, app.sys.rtp.ip);
+	lv_obj_set_hidden(wifi, !idle);
+}
+
 static void refresh_airplay(bool spdif)
 {
 	bool idle = !strcmp(app.sys.ap.state, "idle") || !app.sys.ap.state[0];
@@ -64,11 +101,7 @@ static void refresh_airplay(bool spdif)
 	lv_label_set_text(artist, app.sys.ap.artist);
 	lv_label_set_text(play_lbl, !strcmp(app.sys.ap.state, "playing") ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
 	lv_obj_set_hidden(controls, !show_controls);
-	if (app.sys.ap.ip[0])
-		snprintf(line, sizeof(line), "Wi-Fi: %s · %s", app.sys.ap.ssid[0] ? app.sys.ap.ssid : "?", app.sys.ap.ip);
-	else
-		snprintf(line, sizeof(line), "Connecting to Wi-Fi…");
-	lv_label_set_text(wifi, line);
+	wifi_line(app.sys.ap.ssid, app.sys.ap.ip);
 	lv_obj_set_hidden(wifi, show_controls);
 }
 
@@ -94,6 +127,10 @@ static void refresh(uint32_t evs, void *ctx)
 	}
 	if (kind == K_AIRPLAY) {
 		refresh_airplay(spdif);
+		return;
+	}
+	if (kind == K_RTP) {
+		refresh_rtp(spdif);
 		return;
 	}
 	if (r)
@@ -165,11 +202,13 @@ static void create_btrx(lv_obj_t *scr)
 	lv_obj_set_flex_flow(controls, LV_FLEX_FLOW_ROW);
 	lv_obj_set_flex_align(controls, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 	lv_obj_set_scrollable(controls, false);
-	ui_round_button(controls, LV_SYMBOL_PREV, 46, on_ctl, "prev");
+	if (kind != K_RTP)
+		ui_round_button(controls, LV_SYMBOL_PREV, 46, on_ctl, "prev");
 	b = ui_round_button(controls, LV_SYMBOL_PLAY, 56, on_ctl, "play_pause");
 	play_lbl = lv_obj_get_child(b, 0);
-	ui_round_button(controls, LV_SYMBOL_NEXT, 46, on_ctl, "next");
-	if (kind == K_AIRPLAY) {
+	if (kind != K_RTP)
+		ui_round_button(controls, LV_SYMBOL_NEXT, 46, on_ctl, "next");
+	if (kind == K_AIRPLAY || kind == K_RTP) {
 		wifi = centered_label(scr, app.font.s, 270, 222);
 		lv_obj_set_style_text_color(wifi, lv_color_hex(0x9a9a9a), 0);
 		return;
@@ -185,10 +224,14 @@ static lv_obj_t *create(void *arg)
 	bool rx_layout;
 
 	(void)arg;
-	kind = !strcmp(m, "storage") ? K_STORAGE : !strcmp(m, "btrx") ? K_BTRX : !strcmp(m, "airplay") ? K_AIRPLAY : K_USBDAC;
-	rx_layout = kind == K_BTRX || kind == K_AIRPLAY;
+	kind = !strcmp(m, "storage")   ? K_STORAGE
+	       : !strcmp(m, "btrx")    ? K_BTRX
+	       : !strcmp(m, "airplay") ? K_AIRPLAY
+	       : !strcmp(m, "rtp")     ? K_RTP
+				       : K_USBDAC;
+	rx_layout = kind != K_STORAGE && kind != K_USBDAC;
 	icon = ui_label(scr, app.font.icon_big,
-			kind == K_STORAGE ? LV_SYMBOL_USB : kind == K_BTRX ? LV_SYMBOL_BLUETOOTH : kind == K_AIRPLAY ? LV_SYMBOL_WIFI : LV_SYMBOL_AUDIO);
+			kind == K_STORAGE ? LV_SYMBOL_USB : kind == K_BTRX ? LV_SYMBOL_BLUETOOTH : kind == K_AIRPLAY || kind == K_RTP ? LV_SYMBOL_WIFI : LV_SYMBOL_AUDIO);
 	lv_obj_set_style_text_color(icon, app.accent, 0);
 	lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, rx_layout ? 34 : 50);
 	if (rx_layout) {

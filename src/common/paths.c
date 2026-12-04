@@ -40,6 +40,7 @@ const char *disc_music_root(void)
 
 const char *disc_boot_mode(void)
 {
+	static const char *const modes[] = { "storage", "usbdac", "btrx", "airplay", "rtp" };
 	static char mode[16];
 	FILE *f = fopen(disc_run_path("discfw.mode"), "r");
 
@@ -49,5 +50,8 @@ const char *disc_boot_mode(void)
 			mode[strcspn(mode, "\n")] = 0;
 		fclose(f);
 	}
-	return strcmp(mode, "storage") && strcmp(mode, "usbdac") && strcmp(mode, "btrx") && strcmp(mode, "airplay") ? "player" : mode;
+	for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++)
+		if (!strcmp(mode, modes[i]))
+			return mode;
+	return "player";
 }

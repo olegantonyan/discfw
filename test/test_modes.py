@@ -9,6 +9,7 @@ pytestmark = pytest.mark.ui
 
 BTRX = pytest.mark.stack(mode="btrx")
 AIRPLAY = pytest.mark.stack(mode="airplay", wifi=True)
+RTP = pytest.mark.stack(mode="rtp", wifi=True)
 PLAY, PAUSE = "", ""
 
 
@@ -56,7 +57,7 @@ def test_btrx_screen_shows_phone(ui):
     assert not has_target(ui, "Pair a phone")
 
 
-@pytest.mark.parametrize("mode", ["btrx", "airplay", "storage", "usbdac"])
+@pytest.mark.parametrize("mode", ["btrx", "airplay", "rtp", "storage", "usbdac"])
 def test_back_and_home_stay_on_mode_screen(make_stack, mode):
     ui = make_stack(mode=mode, wifi=True).ui
     ui.back()
@@ -108,7 +109,7 @@ def test_btrx_pair_a_phone_opens_pairing(stack, ui, dsys):
     assert not has_target(ui, "Pair a phone")
 
 
-@pytest.mark.parametrize("mode", ["btrx", "airplay", "storage", "usbdac"])
+@pytest.mark.parametrize("mode", ["btrx", "airplay", "rtp", "storage", "usbdac"])
 def test_back_to_player_cancel_keeps_mode(make_stack, mode):
     stack = make_stack(mode=mode, wifi=True)
     ui = stack.ui
@@ -119,7 +120,7 @@ def test_back_to_player_cancel_keeps_mode(make_stack, mode):
     assert stack.sys.state()["mode"] == mode
 
 
-@pytest.mark.parametrize("mode", ["btrx", "airplay", "storage", "usbdac"])
+@pytest.mark.parametrize("mode", ["btrx", "airplay", "rtp", "storage", "usbdac"])
 def test_back_to_player_restarts(make_stack, mode):
     stack = make_stack(mode=mode, wifi=True, files={"data/mode.next": mode + "\n"})
     ask_leave(stack.ui)
@@ -179,6 +180,51 @@ def test_airplay_remote_controls(stack, ui, dsys):
     wait_texts(ui, "Playing from Phone", PAUSE)
     dsys.cmd("airplay", "fake", "remote", "0")
     until(lambda: controls(ui) == [], what="controls hidden")
+
+
+@RTP
+def test_rtp_waiting_screen(ui):
+    assert ui.state()["nav"] == "mode"
+    wait_texts(ui, "Snowsky Disc FAKE", "Waiting for a PC", "Connecting to Wi-Fi…", "Back to player")
+    assert controls(ui) == []
+    assert any(t.kind == "slider" for t in ui.targets())
+
+
+@pytest.mark.stack(mode="rtp", wifi=True, files={"run/dhcp.wlan0.ssid": "TestNet\n"})
+def test_rtp_shows_wifi_link(ui):
+    wait_texts(ui, "Wi-Fi: TestNet · 192.0.2.10", absent=["Connecting to Wi-Fi…"])
+
+
+@pytest.mark.stack(mode="rtp", wifi=True, settings={"audio.spdif": "1"})
+def test_rtp_spdif_hides_volume(ui):
+    wait_texts(ui, "S/PDIF, fixed level")
+    assert not any(t.kind == "slider" for t in ui.targets())
+
+
+@RTP
+def test_rtp_stream_hold_and_resume(stack, ui, dsys):
+    dsys.cmd("rtp", "fake", "start", "Laptop", "44100")
+    wait_texts(ui, "Playing from Laptop", "44.1 kHz · 24-bit", PAUSE, absent=["Waiting for a PC", "Connecting to Wi-Fi…"])
+    buttons = controls(ui)
+    assert len(buttons) == 1
+    mark = stack.watch.mark()
+    tap(ui, buttons[0])
+    stack.watch.wait("rtp", lambda kv: kv["rtpstate"] == "held", since=mark)
+    wait_texts(ui, "Paused · Laptop", PLAY, absent=[PAUSE])
+    tap(ui, buttons[0])
+    wait_texts(ui, "Playing from Laptop", PAUSE)
+    dsys.cmd("rtp", "fake", "stop")
+    wait_texts(ui, "Waiting for a PC", absent=["Playing from Laptop", "44.1 kHz · 24-bit"])
+    until(lambda: controls(ui) == [], what="controls hidden")
+
+
+@RTP
+@pytest.mark.parametrize("action", ["next", "prev", "play_pause"])
+def test_rtp_keys_without_stream_toast(stack, ui, dsys, action):
+    toasts = ui.state()["toastn"]
+    dsys.cmd("action", action)
+    ui.wait(lambda s: s["toastn"] > toasts and s["toast"] == "Control playback on the PC", what="toast")
+    assert dsys.state()["rtpstate"] == "idle"
 
 
 def test_storage_screen(make_stack):

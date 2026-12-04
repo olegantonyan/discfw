@@ -144,6 +144,18 @@ static void parse_ap(const char *line)
 	app.sys.ap.remote = kv_get_int(line, "apremote", 0);
 }
 
+static void parse_rtp(const char *line)
+{
+	kv_get(line, "rtpstate", app.sys.rtp.state, sizeof(app.sys.rtp.state));
+	kv_get(line, "rtpname", app.sys.rtp.name, sizeof(app.sys.rtp.name));
+	kv_get(line, "rtppeer", app.sys.rtp.peer, sizeof(app.sys.rtp.peer));
+	kv_get(line, "rtpssid", app.sys.rtp.ssid, sizeof(app.sys.rtp.ssid));
+	kv_get(line, "rtpip", app.sys.rtp.ip, sizeof(app.sys.rtp.ip));
+	kv_get(line, "rtpout", app.sys.rtp.out, sizeof(app.sys.rtp.out));
+	app.sys.rtp.rate = kv_get_int(line, "rtprate", 0);
+	app.sys.rtp.bits = kv_get_int(line, "rtpbits", 0);
+}
+
 static void parse_power(const char *line)
 {
 	app.sys.powered = kv_get_int(line, "powered", 0);
@@ -182,6 +194,7 @@ static void on_line(struct lconn *c, char *line, void *arg)
 		app.sys.uac_rate = kv_get_int(line, "uacrate", 0);
 		parse_rx(line, "rx");
 		parse_ap(line);
+		parse_rtp(line);
 		app.sys.sleep_left = kv_get_int(line, "sleep", 0);
 		parse_power(line);
 	} else if (!strcmp(tag, "!screen")) {
@@ -209,6 +222,9 @@ static void on_line(struct lconn *c, char *line, void *arg)
 		app_notify(EV_SYS);
 	} else if (!strcmp(tag, "!airplay")) {
 		parse_ap(line);
+		app_notify(EV_SYS);
+	} else if (!strcmp(tag, "!rtp")) {
+		parse_rtp(line);
 		app_notify(EV_SYS);
 	} else if (!strcmp(tag, "!mode")) {
 		app.sys.usb = kv_get_int(line, "usb", 0);

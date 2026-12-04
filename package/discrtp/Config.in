@@ -1,0 +1,14 @@
+config BR2_PACKAGE_DISCRTP
+	bool "discrtp"
+	depends on BR2_USE_MMU # avahi, dbus
+	depends on BR2_TOOLCHAIN_HAS_THREADS # avahi, dbus
+	depends on !BR2_STATIC_LIBS # avahi
+	select BR2_PACKAGE_LIBDISC
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_DBUS # libavahi-client
+	select BR2_PACKAGE_AVAHI
+	select BR2_PACKAGE_AVAHI_DAEMON
+	help
+	  RTP receiver of the RTP boot mode: a PipeWire
+	  module-rtp-session sink (mDNS via avahi-daemon, AppleMIDI
+	  handshake, L24 RTP) into the DAC or S/PDIF.

@@ -123,7 +123,8 @@ void power_on_bat(void)
 
 static bool busy(void)
 {
-	return sys.play == PS_PLAY || (sys.mode == MODE_BTRX && sys.bt_dev[0]) || (sys.mode == MODE_AIRPLAY && sys.ap.active);
+	return sys.play == PS_PLAY || (sys.mode == MODE_BTRX && sys.bt_dev[0]) || (sys.mode == MODE_AIRPLAY && sys.ap.active) ||
+	       (sys.mode == MODE_RTP && rtp_playing());
 }
 
 void power_on_play_state(void)
@@ -233,6 +234,8 @@ static gboolean sleep_tick(gpointer data)
 		bt_rx_action("pause");
 	} else if (sys.mode == MODE_AIRPLAY) {
 		airplay_action(sys.ap.remote ? "pause" : "stop");
+	} else if (sys.mode == MODE_RTP) {
+		rtp_action("pause");
 	} else if ((c = mpdc())) {
 		mpd_run_pause(c, true);
 		mpdc_report("pause");

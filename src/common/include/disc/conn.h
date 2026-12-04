@@ -7,6 +7,7 @@
 #define DISCD_SOCK disc_run_path("discd.sock")
 #define DISCSYS_SOCK disc_run_path("discsys.sock")
 #define DISCUI_SOCK disc_run_path("discui.sock")
+#define DISCRTP_SOCK disc_run_path("discrtp.sock")
 #define MPD_SOCK disc_run_path("mpd.sock")
 
 struct lconn {

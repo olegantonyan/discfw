@@ -13,7 +13,7 @@ f() { tr ' ' '\n' | sed -n "s/^$1=//p"; }
 dec() { printf '%b' "$(echo "$1" | sed 's/%\([0-9A-Fa-f][0-9A-Fa-f]\)/\\x\1/g')"; }
 ap() { dec "$(discfw airplay | f "$1")"; }
 apstate() { ap apstate; }
-pcm() { sed -n 's/^state: //p' $PCM/status 2>/dev/null || echo closed; }
+pcm() { s=$(sed -n 's/^state: //p' $PCM/status 2>/dev/null); echo "${s:-closed}"; }
 rate() { sed -n 's/^rate: \([0-9]*\).*/\1/p' $PCM/hw_params 2>/dev/null; }
 hwptr() { sed -n 's/^hw_ptr *: //p' $PCM/status 2>/dev/null; }
 listening() { awk -v p="$2" 'NR > 1 { split($2, a, ":"); if (a[2] == p && ($4 == "07" || $4 == "0A")) n++ } END { print n + 0 }' /proc/net/"$1"; }

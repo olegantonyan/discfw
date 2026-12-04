@@ -450,9 +450,11 @@ def test_mode_command_saves_mode_and_restarts(stack, dsys, name, when, file):
 
 
 @pytest.mark.parametrize("words, msg", [
-    (("mode", "bogus"), "usage: mode player|storage|usbdac|btrx|airplay [once|always]"),
-    (("mode", "storage", "sometimes"), "usage: mode player|storage|usbdac|btrx|airplay [once|always]"),
+    (("mode", "bogus"), "usage: mode player|storage|usbdac|btrx|airplay|rtp [once|always]"),
+    (("mode", "storage", "sometimes"), "usage: mode player|storage|usbdac|btrx|airplay|rtp [once|always]"),
     (("mode", "airplay", "once"), "Set up Wi-Fi first"),
+    (("mode", "rtp", "once"), "Set up Wi-Fi first"),
+    (("rtp",), "not in RTP mode"),
 ])
 def test_mode_command_refusals(stack, dsys, words, msg):
     assert dsys.raw(*words).kv.get("msg") == msg
