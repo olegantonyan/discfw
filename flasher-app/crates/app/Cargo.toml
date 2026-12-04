@@ -8,12 +8,13 @@ description = "Installs discfw on the FiiO Snowsky Disc, updates it, or restores
 
 [features]
 default = ["gui"]
-gui = ["dep:gpui", "dep:gpui_platform", "dep:rfd"]
+gui = ["dep:gpui", "dep:gpui_platform", "dep:log", "dep:rfd"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 discfw-flasher-core = { path = "../core" }
 gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.30.2", optional = true }
+log = { version = "0.4", optional = true }
 rfd = { version = "0.18", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -648,7 +648,27 @@ impl Render for Flasher {
     }
 }
 
+struct StderrLog;
+
+impl log::Log for StderrLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::max_level() && (m.level() <= log::Level::Warn || m.target().starts_with("gpui") || m.target().starts_with("wgpu"))
+    }
+
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("{} {}: {}", r.level(), r.target(), r.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
 pub fn run(initial: Option<PathBuf>) {
+    let level = std::env::var("RUST_LOG").ok().and_then(|s| s.parse().ok()).unwrap_or(log::LevelFilter::Warn);
+    if log::set_logger(&StderrLog).is_ok() {
+        log::set_max_level(level);
+    }
     gpui_platform::application().run(move |cx: &mut App| {
         let fonts = vec![
             Cow::Borrowed(include_bytes!("../../assets/fonts/IBMPlexSans-Regular.ttf").as_slice()),

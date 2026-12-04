@@ -1278,6 +1278,7 @@ dependencies = [
  "discfw-flasher-core",
  "gpui",
  "gpui_platform",
+ "log",
  "rfd",
  "windows-sys 0.61.2",
 ]

@@ -57,7 +57,14 @@ On Windows the player needs a discfw image built on 2026-12-02 or later (USB cla
 - macOS: nothing to install.
 - Windows: the window offers to install Microsoft's WinUSB driver for mask-ROM mode (needs administrator rights).
 
+## Empty window
+
+The window needs a GPU with Vulkan or OpenGL. If it opens empty, run `RUST_LOG=info discfw-flasher` in a terminal: it
+lists the GPUs it found and the one it chose. The command line works without a window (`discfw-flasher --help`).
+
 ## Build
+
+Needs Rust 1.97 or newer. Ubuntu 24.04 and Linux Mint 22: `sudo apt install cargo-1.97 rustc-1.97`, then `export PATH=/usr/lib/rust-1.97/bin:$PATH`.
 
 ```
 cargo build --release                         # target/release/discfw-flasher
