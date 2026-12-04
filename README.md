@@ -129,25 +129,81 @@ How to build discfw: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#build).
 
 ## How it works
 
-The SoC's mask ROM starts FiiO's boot loader (`mtd0`). It loads FiiO's kernel (`mtd1`). The kernel mounts the discfw root file system (`mtd2`, read-only squashfs) and runs `/linuxrc`, then BusyBox init. Settings and state live in `/usr/data/discfw` on the stock data partition (`mtd7`). Music lives on the microSD card.
+discfw replaces only the root file system (`mtd2`). The boot loader and the kernel stay FiiO's.
 
+### Boot, from power-on
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    power(["Power on: hold Power for 1 s"]) --> rom["Mask ROM in the SoC"]
+    rom -. "Volume Down held, USB connected" .-> maskrom["Mask-ROM mode:<br/>waits for the flasher on USB"]
+    rom --> loader["FiiO boot loader (mtd0)<br/>starts the RAM, shows the logo"]
+    loader -. "mtd5 asks for recovery" .-> recovery["FiiO recovery system<br/>(mtd3, mtd4)"]
+    loader --> kernel["FiiO Linux 4.4 kernel (mtd1)<br/>mounts the discfw image (mtd2)<br/>read-only as /"]
+    kernel --> linuxrc["/linuxrc"]
+    linuxrc -. "trial image set<br/>by disc-update" .-> trial["boots the trial image<br/>from mtd7, once"]
+    linuxrc --> init["BusyBox init"]
+    trial --> init
+    init --> rcs["Start scripts<br/>/etc/init.d/S*, one after another"]
+    rcs --> services["Services<br/>init restarts any that stops"]
+    services --> ui(["The UI is on screen,<br/>about 5 s after the kernel starts"])
 ```
- buttons ──► discsys ◄────────────── discui ◄── touch
-             keys, screen, power,    LVGL UI on /dev/fb0
-             settings, Wi-Fi, BT         │
-                 │ volume                │ MPD protocol
-                 ▼                       ▼
-              discd ◄── libdisc_hook ◄── MPD ◄── music on microSD
-              DAC, charger               │
-                 │ ioctl, I2C            │ PCM over I2S
-                 ▼                       ▼
-              stock kernel drivers ──► 2× CS43131 DAC ──► headphones
+
+Start scripts, in order:
+
+| Script | What it does |
+|---|---|
+| `S01splash` | keeps the logo on screen and adds a progress bar |
+| `S10mdev` | handles device events, such as a microSD card put in |
+| `S11modules` | mounts FiiO's recovery system (`mtd4`) read-only at `/fiio`; checks FiiO's kernel modules by SHA-256 and loads them |
+| `S13data` | mounts the data partition (`mtd7`) at `/usr/data`; sets the clock; picks this boot's mode: Player, USB storage, USB DAC, Bluetooth receiver or AirPlay |
+| `S14usbgadget` | sets up what a PC sees on USB: a serial port for the shell; in USB storage mode also the microSD card; in USB DAC mode only a sound card |
+| `S20sdcard` | mounts the microSD card read-only at `/media/sd` |
+| `S30dbus-daemon` | starts the system message bus (D-Bus) |
+| `S35radio` | loads the Wi-Fi and Bluetooth driver and firmware from `/fiio`; starts Wi-Fi and Bluetooth if they are on |
+| `S40bluetoothd` | starts BlueZ, the Bluetooth service |
+| `S50dropbear` | starts SSH, if it is on |
+| `S95audio` | sets the audio paths inside the SoC |
+
+Then init starts the services in `/etc/inittab`:
+
+| Service | What it does |
+|---|---|
+| `discd` | drives the DAC, the charger, the battery gauge and the headphone jacks |
+| `discsys` | system policy: buttons, screen, power, settings, Wi-Fi, Bluetooth, volume, audio output |
+| `mpd-run` | runs MPD, the music player (Player mode only) |
+| `mode-run` | in USB DAC, Bluetooth receiver and AirPlay modes: plays the sound from the PC, phone or Mac |
+| `discui` | the UI |
+| `guard` | watches for crashes and flash read errors; saves the clock every 10 minutes |
+| `getty` | a root shell on the USB serial port and on the UART |
+
+At power-off the start scripts stop in reverse order: MPD saves its place, the DAC powers down, the data partition is unmounted.
+
+### While it plays
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    buttons(["Buttons"]) --> discsys
+    touch(["Touch screen"]) --> discui
+    discui <-- "keys, settings, state" --> discsys
+    discui -- "MPD protocol" --> mpd["MPD"]
+    sd[("microSD card")] -- "music" --> mpd
+    discsys -- "volume, power" --> discd
+    mpd -- "sample rate, mute<br/>(libdisc_hook)" --> discd
+    discd -- "ioctl, I2C" --> drivers["FiiO kernel drivers"]
+    drivers --> dac["2× CS43131 DAC"]
+    mpd -- "PCM over I2S" --> dac
+    dac --> phones(["Headphones"])
+    mpd -- "bluealsa" --> bt(["Bluetooth headphones"])
 ```
 
 - **MPD** plays the music. `libdisc_hook` in its ALSA output tells `discd` the sample rate and when to mute.
-- **discd** drives the DAC and the charger through the stock kernel drivers.
+- **discd** drives the DAC and the charger through FiiO's kernel drivers.
 - **discsys** is the system policy: buttons, screen, power profiles, settings, Wi-Fi, Bluetooth, volume.
-- **discui** is the UI. It talks to MPD and discsys.
+- **discui** is the UI. It draws on `/dev/fb0` and talks to MPD and discsys.
+- Settings and state live in `/usr/data/discfw` on the stock data partition (`mtd7`). Music lives on the microSD card.
 - The stock kernel stays, so discfw needs 4 FiiO kernel modules and the radio firmware. It loads them at boot from the player's recovery partition (see [Blobs and stock firmware](#blobs-and-stock-firmware)).
 
 Design and dev tools: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Kernel interfaces and quirks: [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md).
