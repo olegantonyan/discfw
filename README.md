@@ -59,7 +59,7 @@ Steps:
 4. Writing takes 1–2 minutes. Do not unplug the cable.
 5. When it is done, unplug the cable and hold **Power** for about 6 seconds. The player starts discfw.
 
-In a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`. `discfw-flasher install --latest` downloads the newest image itself.
+Alternatively, in a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`.
 
 USB access:
 
