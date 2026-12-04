@@ -9,6 +9,7 @@ Highlights:
 
 - Music playback with [MPD](https://www.musicpd.org/): gapless, without annoying delay before a track starts.
 - Equalizer: AutoEQ presets, a 10-band graphic, a parametric editor. One preset per output, per headphone jack (3.5 mm, 4.4 mm) and per Bluetooth headset.
+- Longer battery life: consumes about 20% less power than stock ([why](docs/BATTERY.md)).
 - A new touch UI with optimized performace - fast and snappy even at 55k+ songs collection.
 - Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset; headphone battery level, buttons, absolute volume.
 - CUE sheets, even broken ones and old Windows encodings.
@@ -18,7 +19,6 @@ Highlights:
 - Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) can control the player, also over a phone's Wi-Fi hotspot.
 - mDNS: find the player on the network by name.
 - Battery indicator, charge limit (can be skipped once), low-battery power-off, sleep timer, configurable buttons.
-- Longer battery life (yet to research what's draining the battery in stock firmware).
 
 | | | |
 |:---:|:---:|:---:|
@@ -243,6 +243,7 @@ Both keep FiiO's kernel and write only `mtd2`, so both go back to stock the same
 - [docs/HARDWARE.md](docs/HARDWARE.md): chips, buses, pins, NAND, boot chain, mask-ROM mode.
 - [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md): how discfw uses the stock kernel, kernel bugs and workarounds, the blob list.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): build, flashing with scripts, source layout, flash partitions, design, testing without flashing, PC build, device tests, roadmap.
+- [docs/BATTERY.md](docs/BATTERY.md): battery current, stock vs discfw, and why stock draws more.
 - [docs/MAINLINE.md](docs/MAINLINE.md): the parked Linux 7.4 port on branch `kernel-74`.
 - [flasher-app/README.md](flasher-app/README.md): `discfw-flasher`, the desktop flasher, and its mask-ROM writer.
 
