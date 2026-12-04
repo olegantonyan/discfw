@@ -150,8 +150,8 @@ jobs:
           cat > notes.md <<EOF
           Built from ${GITHUB_SHA} on every push to master.
 
-          - \`${image}\`: the discfw image. Install it with discfw-flasher: \`discfw-flasher install ${image}\`, or \`discfw-flasher install --latest\`. The player must run FiiO's stock firmware V2.57.
-          - \`discfw-flasher-*\`: the flasher for Linux, macOS and Windows.
+          - \`${image}\`: the discfw image.
+          - \`discfw-flasher-*\`: the flasher app for Linux, macOS and Windows.
           EOF
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" --notes-file notes.md discfw-flasher-* "$image" sha256sums.txt
