@@ -3,6 +3,7 @@ name: test
 on:
   push:
     branches: [master]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
     paths:
       - "src/**"
