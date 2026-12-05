@@ -201,6 +201,64 @@ Then steps 4–6 of [Flash with scripts](#flash-with-scripts). This writes FiiO'
 | Display engine | discsys stops the DPU's scan-out after panel sleep and restarts it before wake, by reading `/sys/class/graphics/fb0/device/debug/test_fb_disable` / `test_fb_enable`; `/run/dpu.stopped` marks it stopped | 3.0 mA less while paused, 4.4 mA while playing. Never FBIOBLANK: POWERDOWN leaves the panel dark until reboot. |
 | Reboot | `/sbin/reboot` wrapper → `discreset` (watchdog reset) | the kernel's restart path hangs |
 
+### Boot
+
+Start scripts, in order:
+
+| Script | What it does |
+|---|---|
+| `S01splash` | keeps the logo on screen and adds a progress bar |
+| `S10mdev` | handles device events, such as a microSD card put in |
+| `S11modules` | mounts FiiO's recovery system (`mtd4`) read-only at `/fiio`; checks FiiO's kernel modules by SHA-256 and loads them |
+| `S13data` | mounts the data partition (`mtd7`) at `/usr/data`; sets the clock; picks this boot's mode: Player, USB storage, USB DAC, Bluetooth receiver, AirPlay or RTP |
+| `S14usbgadget` | sets up what a PC sees on USB: a serial port for the shell; in USB storage mode also the microSD card; in USB DAC mode only a sound card |
+| `S20sdcard` | mounts the microSD card read-only at `/media/sd` |
+| `S30dbus-daemon` | starts the system message bus (D-Bus) |
+| `S35radio` | loads the Wi-Fi and Bluetooth driver and firmware from `/fiio`; starts Wi-Fi and Bluetooth if they are on |
+| `S40bluetoothd` | starts BlueZ, the Bluetooth service |
+| `S50dropbear` | starts SSH, if it is on |
+| `S95audio` | sets the audio paths inside the SoC |
+
+Then init starts the services in `/etc/inittab`:
+
+| Service | What it does |
+|---|---|
+| `discd` | drives the DAC, the charger, the battery gauge and the headphone jacks |
+| `discsys` | system policy: buttons, screen, power, settings, Wi-Fi, Bluetooth, volume, audio output |
+| `mpd-run` | runs MPD, the music player (Player mode only) |
+| `mode-run` | in USB DAC, Bluetooth receiver, AirPlay and RTP modes: plays the sound from the PC, phone or Mac |
+| `discui` | the UI |
+| `guard` | watches for crashes and flash read errors; saves the clock every 10 minutes |
+| `getty` | a root shell on the USB serial port and on the UART |
+
+At power-off the start scripts stop in reverse order: MPD saves its place, the DAC powers down, the data partition is unmounted.
+
+### While it plays
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    buttons(["Buttons"]) --> discsys
+    touch(["Touch screen"]) --> discui
+    discui <-- "keys, settings, state" --> discsys
+    discui -- "MPD protocol" --> mpd["MPD"]
+    sd[("microSD card")] -- "music" --> mpd
+    discsys -- "volume, power" --> discd
+    mpd -- "sample rate, mute<br/>(libdisc_hook)" --> discd
+    discd -- "ioctl, I2C" --> drivers["FiiO kernel drivers"]
+    drivers --> dac["2× CS43131 DAC"]
+    mpd -- "PCM over I2S" --> dac
+    dac --> phones(["Headphones"])
+    mpd -- "bluealsa" --> bt(["Bluetooth headphones"])
+```
+
+- **MPD** plays the music. `libdisc_hook` in its ALSA output tells `discd` the sample rate and when to mute.
+- **discd** drives the DAC and the charger through FiiO's kernel drivers.
+- **discsys** is the system policy: buttons, screen, power profiles, settings, Wi-Fi, Bluetooth, volume.
+- **discui** is the UI. It draws on `/dev/fb0` and talks to MPD and discsys.
+- Settings and state live in `/usr/data/discfw` on the stock data partition (`mtd7`). Music lives on the microSD card.
+- The stock kernel stays, so discfw needs 4 FiiO kernel modules and the radio firmware. It loads them at boot from the player's recovery partition (see [Blobs and stock firmware](../README.md#blobs-and-stock-firmware)).
+
 ### Supervision
 
 - inittab `respawn`: `discd`, `discsys`, `mpd-run`, `mode-run` (USB DAC, Bluetooth receiver, AirPlay and RTP bridges; in AirPlay and RTP modes it also starts avahi-daemon under `respawn`, and in AirPlay mode nqptp), `discui`, `guard`.

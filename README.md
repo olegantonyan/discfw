@@ -3,22 +3,22 @@ Open firmware for the FiiO Snowsky Disc
 > [!WARNING]
 > discfw is in early development. You can always go back to FiiO's stock firmware over USB (see [Back to stock](#back-to-stock)). This project is not made, supported, endorsed or even tolerated by FiiO.
 
-discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. It is an open system, built from source with [Buildroot](https://buildroot.org/), focused on fundamentals: performance, bugfixes, functionality. It is the whole userspace on top of FiiO's boot loader and Linux 4.4 kernel with an aim to replace those too eventually.
+discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. It is built from source with [Buildroot](https://buildroot.org/), focused on fundamentals: performance, bugfixes, functionality. It is entire userspace on top of FiiO's boot loader and Linux 4.4 kernel with an aim to replace those eventually.
 
 Highlights:
 
 - Music playback with [MPD](https://www.musicpd.org/): gapless, without annoying delay before a track starts.
-- Equalizer: AutoEQ presets, a 10-band graphic, a parametric editor. One preset per output, per headphone jack (3.5 mm, 4.4 mm) and per Bluetooth headset.
+- Equalizer: AutoEQ presets, a 10-band graphic, a parametric. Preset per output, per headphone jack, per Bluetooth headset.
 - Longer battery life: consumes about 20% less power than stock ([why](docs/BATTERY.md)).
 - A new touch UI with optimized performace - fast and snappy even at 55k+ songs collection.
 - Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset; headphone battery level, buttons, absolute volume.
 - CUE sheets, even broken ones and old Windows encodings.
-- Lyrics from the card: synced LRC and plain text from tags. Tap the cover, swipe to the lyrics.
-- USB storage mode, USB DAC mode, Bluetooth receiver mode, AirPlay 2 receiver mode, RTP receiver mode (a Linux PC with PipeWire plays through the player), S/PDIF output on the 3.5 mm jack.
+- Lyrics from the card: synced LRC and plain text from tags.
+- USB storage mode, USB DAC mode, Bluetooth receiver mode, AirPlay 2 receiver mode, RTP receiver mode (PipeWire can stream to the player), S/PDIF output.
 - External USB DAC on the USB-C port: sound moves to it when it is plugged in, with the DAC's own volume control and its own EQ preset.
-- Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) can control the player, also over a phone's Wi-Fi hotspot.
+- Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) on the network can control the player.
 - mDNS: find the player on the network by name.
-- Battery indicator, charge limit (can be skipped once), low-battery power-off, sleep timer, configurable buttons.
+- Battery indicator, configureable charge limit (can be skipped once), low-battery power-off, sleep timer, configurable buttons.
 
 | | | |
 |:---:|:---:|:---:|
@@ -35,7 +35,7 @@ Highlights:
 
 ## Goals
 
-1. **Performance.** The stock player waits in 1-second steps on a track change and powers the DAC down on pause. discfw keeps the DAC ready: a skip takes 30–50 ms at the same sample rate, about 300 ms when the rate changes. The UI is fast and snappy, optimized to handle large music collections.
+1. **Performance.** The stock player waits in 1-second steps on a track change and powers the DAC down on pause. discfw keeps the DAC ready: a skip takes 30–50 ms at the same sample rate, about 300 ms when the rate changes. The UI is fast and snappy, optimized to handle large music collections. Optimized power consumption.
 2. **Stability**. Bluetooth connects on the first attempt. Playback doesn't randomly stop after the first track. Gapless is actually gapless. And other little bugs and annoyances fixed.
 3. **Functionality.** Improved folders navigation, playlists management, EQ presets per output device, Bluettooth codec per headset, multiple saved WiFi networks. The player packs some serious hardware and can do much more than stock firmware provides.
 4. **Open Source.** All source is here, easy to change and tinker. Some proprietary blobs remain and loaded from the player's recovery partition on boot (see [Blobs and stock firmware](#blobs-and-stock-firmware)).
@@ -45,7 +45,7 @@ Highlights:
 
 You need:
 
-- **A player with stock firmware V2.57.** The flasher checks this and writes nothing on any other version. Update older players with FiiO's normal update first.
+- **A player with stock firmware V2.57.**. Update older players with FiiO's normal update first.
 - A PC with Linux, macOS or Windows.
 - A USB-C data cable.
 
@@ -57,7 +57,7 @@ Steps:
 2. Start `discfw-flasher`. Choose **Install discfw** and the image or click download latest.
 3. Put the player into **mask-ROM mode**: turn it off, hold **Volume Down**, plug in the USB cable, release after 3 seconds. The screen stays black.
 4. Writing takes 1–2 minutes. Do not unplug the cable.
-5. When it is done, unplug the cable and hold **Power** for about 6 seconds. The player starts discfw.
+5. When it is done, unplug the cable and hold **Power** for about 6 seconds to power on the player.
 
 Alternatively, in a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`.
 
@@ -67,19 +67,13 @@ USB access:
 - macOS: nothing to install.
 - Windows: the flasher offers to install Microsoft's WinUSB driver. This needs administrator rights.
 
-Before writing, the flasher checks that the kernel and the recovery system are FiiO V2.57. It writes only `mtd2`, skips bad blocks and reads every block back. It never writes the boot loader, the kernel, the recovery system, the `mac` partition or your data. If a write fails, write again in mask-ROM mode. Mask-ROM mode is part of the SoC, so it always works, even with broken flash, which makes the player unbrickable.
-
 ## Update
 
-The player must run discfw in Player mode. No mask-ROM mode needed, only the USB cable. Start `discfw-flasher`, choose **Update discfw** and the new image. Or in a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image once, then writes only the changed blocks of `mtd2` and checks them. This takes 1–2 minutes.
+The player must run discfw in Player mode. No mask-ROM mode needed. Start `discfw-flasher`, choose **Update discfw** and the new image. Or in a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image once, then writes only the changed blocks.
 
 ## Back to stock
 
 Start `discfw-flasher` and choose **Restore stock firmware**. Or in a terminal: `discfw-flasher restore-stock`. Then steps 3–5 of [Install](#install). The flasher downloads FiiO's V2.57 update file (105 MB, `fiio-firmware.fiio.net`), decrypts it, checks it by SHA-256 and writes FiiO's original root file system. Your stock settings stay. discfw's folder `/usr/data/discfw` stays too, and stock ignores it.
-
-## Build it yourself
-
-How to build discfw: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#build).
 
 ## Status
 
@@ -132,8 +126,6 @@ How to build discfw: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#build).
 
 discfw replaces only the root file system (`mtd2`). The boot loader and the kernel stay FiiO's.
 
-### Boot, from power-on
-
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 320}}}%%
 flowchart TD
@@ -151,63 +143,7 @@ flowchart TD
     services --> ui(["The UI is on screen,<br/>about 5 s after the kernel starts"])
 ```
 
-Start scripts, in order:
-
-| Script | What it does |
-|---|---|
-| `S01splash` | keeps the logo on screen and adds a progress bar |
-| `S10mdev` | handles device events, such as a microSD card put in |
-| `S11modules` | mounts FiiO's recovery system (`mtd4`) read-only at `/fiio`; checks FiiO's kernel modules by SHA-256 and loads them |
-| `S13data` | mounts the data partition (`mtd7`) at `/usr/data`; sets the clock; picks this boot's mode: Player, USB storage, USB DAC, Bluetooth receiver, AirPlay or RTP |
-| `S14usbgadget` | sets up what a PC sees on USB: a serial port for the shell; in USB storage mode also the microSD card; in USB DAC mode only a sound card |
-| `S20sdcard` | mounts the microSD card read-only at `/media/sd` |
-| `S30dbus-daemon` | starts the system message bus (D-Bus) |
-| `S35radio` | loads the Wi-Fi and Bluetooth driver and firmware from `/fiio`; starts Wi-Fi and Bluetooth if they are on |
-| `S40bluetoothd` | starts BlueZ, the Bluetooth service |
-| `S50dropbear` | starts SSH, if it is on |
-| `S95audio` | sets the audio paths inside the SoC |
-
-Then init starts the services in `/etc/inittab`:
-
-| Service | What it does |
-|---|---|
-| `discd` | drives the DAC, the charger, the battery gauge and the headphone jacks |
-| `discsys` | system policy: buttons, screen, power, settings, Wi-Fi, Bluetooth, volume, audio output |
-| `mpd-run` | runs MPD, the music player (Player mode only) |
-| `mode-run` | in USB DAC, Bluetooth receiver, AirPlay and RTP modes: plays the sound from the PC, phone or Mac |
-| `discui` | the UI |
-| `guard` | watches for crashes and flash read errors; saves the clock every 10 minutes |
-| `getty` | a root shell on the USB serial port and on the UART |
-
-At power-off the start scripts stop in reverse order: MPD saves its place, the DAC powers down, the data partition is unmounted.
-
-### While it plays
-
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
-flowchart TD
-    buttons(["Buttons"]) --> discsys
-    touch(["Touch screen"]) --> discui
-    discui <-- "keys, settings, state" --> discsys
-    discui -- "MPD protocol" --> mpd["MPD"]
-    sd[("microSD card")] -- "music" --> mpd
-    discsys -- "volume, power" --> discd
-    mpd -- "sample rate, mute<br/>(libdisc_hook)" --> discd
-    discd -- "ioctl, I2C" --> drivers["FiiO kernel drivers"]
-    drivers --> dac["2× CS43131 DAC"]
-    mpd -- "PCM over I2S" --> dac
-    dac --> phones(["Headphones"])
-    mpd -- "bluealsa" --> bt(["Bluetooth headphones"])
-```
-
-- **MPD** plays the music. `libdisc_hook` in its ALSA output tells `discd` the sample rate and when to mute.
-- **discd** drives the DAC and the charger through FiiO's kernel drivers.
-- **discsys** is the system policy: buttons, screen, power profiles, settings, Wi-Fi, Bluetooth, volume.
-- **discui** is the UI. It draws on `/dev/fb0` and talks to MPD and discsys.
-- Settings and state live in `/usr/data/discfw` on the stock data partition (`mtd7`). Music lives on the microSD card.
-- The stock kernel stays, so discfw needs 4 FiiO kernel modules and the radio firmware. It loads them at boot from the player's recovery partition (see [Blobs and stock firmware](#blobs-and-stock-firmware)).
-
-Design and dev tools: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Kernel interfaces and quirks: [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md).
+More details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#design).
 
 ## Blobs and stock firmware
 
