@@ -1,3 +1,5 @@
+mod frame;
+
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -10,8 +12,8 @@ use discfw_flasher_core::platform::udev;
 use discfw_flasher_core::serial::{console, update};
 use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, release, stock};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, FontWeight, Hsla, SharedString, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    div, prelude::*, px, relative, rgb, size,
+    App, Bounds, ClipboardItem, Context, FontWeight, Hsla, ResizeEdge, SharedString, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, relative, rgb, size,
 };
 
 const FONT: &str = "IBM Plex Sans";
@@ -71,6 +73,8 @@ struct Flasher {
     shared: Arc<Mutex<Shared>>,
     result: Option<Result<String, (String, bool)>>,
     last_poll: Instant,
+    edge: Option<ResizeEdge>,
+    should_move: bool,
 }
 
 impl Flasher {
@@ -107,6 +111,8 @@ impl Flasher {
             shared: Arc::default(),
             result: None,
             last_poll: Instant::now() - Duration::from_secs(10),
+            edge: None,
+            should_move: false,
         }
     }
 
@@ -342,6 +348,10 @@ fn run_job(action: Action, image: Option<Image>, zip: Option<PathBuf>, rep: &Rep
             Ok(format!("{s}\n\nThe player now runs the new version and starts it from the NAND from now on."))
         }
     }
+}
+
+fn window_title() -> String {
+    format!("discfw flasher {}", crate::VERSION)
 }
 
 fn c(v: u32) -> Hsla {
@@ -690,7 +700,7 @@ impl Flasher {
 }
 
 impl Render for Flasher {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.screen {
             Screen::Home => self.home(cx),
             Screen::Source => self.source(cx),
@@ -699,17 +709,16 @@ impl Render for Flasher {
             Screen::Done => self.done(cx),
         };
         let scroll = matches!(self.screen, Screen::Home | Screen::Source | Screen::Connect);
-        div()
+        let content = div()
             .id("root")
-            .size_full()
-            .bg(c(BG))
-            .font_family(FONT)
-            .text_color(c(TEXT))
+            .flex_1()
+            .min_h(px(0.))
             .p_6()
             .flex()
             .flex_col()
             .when(scroll, |d| d.overflow_y_scroll())
-            .child(body.when(!scroll, |b| b.flex_1()))
+            .child(body.when(!scroll, |b| b.flex_1()));
+        self.frame(content, window, cx)
     }
 }
 
@@ -750,7 +759,7 @@ pub fn run(initial: Option<PathBuf>) {
         let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions { title: Some(format!("discfw flasher {}", crate::VERSION).into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some(window_title().into()), ..Default::default() }),
                 app_id: Some("discfw-flasher".into()),
                 icon: ::image::load_from_memory(include_bytes!("../../../../packaging/icon.png")).ok().map(|i| Arc::new(i.into_rgba8())),
                 window_min_size: Some(size(px(520.), px(460.))),
