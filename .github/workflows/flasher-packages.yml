@@ -3,7 +3,7 @@ name: flasher packages
 on:
   push:
     branches: [master]
-    paths: ["flasher-app/**", "!flasher-app/**.md", ".github/workflows/flasher-packages.yml"]
+    paths: ["flasher-app/**", "flasher-app/.omnipackage/**", "!flasher-app/**.md", ".github/workflows/flasher-packages.yml"]
   workflow_dispatch:
 
 jobs:

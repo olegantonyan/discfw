@@ -64,7 +64,7 @@ On Windows the player needs a discfw image built on 2026-12-02 or later (USB cla
 
 For Debian, Ubuntu, Fedora, openSUSE, AlmaLinux, Rocky Linux, Mageia, Arch and Manjaro, built on every push to `master` that changes the flasher: [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html). Choose your distribution there and follow the steps. The package adds the udev rule, a menu entry and the icon.
 
-Linux Mint uses Ubuntu's packages: choose the Ubuntu release it is based on (Mint 22: Ubuntu 24.04, Mint 21: Ubuntu 22.04; LMDE 6: Debian 12, LMDE 7: Debian 13).
+Linux Mint uses Ubuntu's packages: choose the Ubuntu release it is based on (Mint 23: Ubuntu 26.04, Mint 22: Ubuntu 24.04, Mint 21: Ubuntu 22.04, Mint 20: Ubuntu 20.04; LMDE 6: Debian 12, LMDE 7: Debian 13).
 
 ### Empty window
 
