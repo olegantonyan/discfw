@@ -8,12 +8,17 @@ discfw runs on FiiO's Linux 4.4.94 kernel from firmware V2.57 (`xImage`, SHA-256
 - No swap (so no zram), no kexec, no initrd, no IPv6, no cpufreq, no cpuidle.
 - Built in: squashfs (LZO), UBIFS, FiiO's exFAT driver, vfat, configfs USB gadget (ACM, mass storage, UAC2), USB host with `snd-usb-audio`, Bluetooth (`btbcm`, `hci_uart`), `cfg80211`.
 - CPU clock: user space can change the CPCCR divider through `/dev/mem` (timekeeping runs on the separate 24 MHz OST), but it saves nothing. Measured on battery (Wi-Fi on, screen off): the same current idle and playing at every clock from 200 to 1200 MHz. discfw leaves the CPU at 1.2 GHz.
-- RTC (32.768 kHz crystal): it keeps counting while the player is off and holds Unix time in UTC. FiiO's driver initializes it on the first open of `/dev/rtc0`. It resets it to 2020-03-01 unless its marker (`HSPR` = `RTCV`) and divider are set. Like stock, discfw reads it at boot (`hwclock -s`) and writes it after an NTP sync and at shutdown.
+- RTC (32.768 kHz crystal): it counts while the player is off and holds Unix time in UTC. FiiO's driver initializes it on the first open of `/dev/rtc0` and resets it to 2020-03-01 unless the marker (`HSPR` = `RTCV`) and the divider are set. Like stock, discfw reads it at boot (`hwclock -s`) and writes it after an NTP sync and at shutdown.
 - Kernel messages go to UART3 (`ttyS3`, 115200 baud). The kernel restarts 10 seconds after a panic.
 
 ## FiiO files discfw uses
 
-The image contains none of them. `S11modules` mounts FiiO's recovery root file system (`mtd4`, `/dev/mtdblock_bbt_ro4`, squashfs) read-only at `/fiio` and keeps it mounted until shutdown. The installers write discfw only to a player whose recovery system is FiiO's V2.57 (recovery 18), so every player has these exact files. `/usr/libexec/discfw/fiio-insmod NAME` checks a module against `/etc/fiio/sha256` and loads it with its parameters from `/etc/fiio/modules`. These are the values of FiiO's V2.57 `.sh` scripts; the recovery's own `soc_msc.sh` differs (`msc1_cd_method=cd-internal`). `S35radio` checks the radio firmware the same way before it loads `bcmdhd`. `/lib/firmware/wifi_bcm/` and `bt_bcm/` hold symlinks into `/fiio`, at the paths built into `bcmdhd` and `S35radio`. If a file is missing or its hash is wrong, discfw logs it (`logread | grep fiio`) and goes on without that part. Without `soc_msc` that means no SD card, Wi-Fi or Bluetooth.
+The image contains none of these files.
+
+- `S11modules` mounts FiiO's recovery root file system (`mtd4`, `/dev/mtdblock_bbt_ro4`, squashfs) read-only at `/fiio` until shutdown. The installers write discfw only to a player whose recovery system is FiiO's V2.57 (recovery 18), so every player has these exact files.
+- `/usr/libexec/discfw/fiio-insmod NAME` checks a module against `/etc/fiio/sha256` and loads it with the parameters in `/etc/fiio/modules`. The parameters are those of FiiO's V2.57 `.sh` scripts; the recovery's own `soc_msc.sh` differs (`msc1_cd_method=cd-internal`).
+- `S35radio` checks the radio firmware against `/etc/fiio/sha256` before it loads `bcmdhd`. `/lib/firmware/wifi_bcm/` and `bt_bcm/` hold symlinks into `/fiio`, at the paths built into `bcmdhd` and `S35radio`.
+- If a file is missing or its hash is wrong, discfw logs it (`logread | grep fiio`) and continues without that part. Without `soc_msc`, there is no SD card, Wi-Fi or Bluetooth.
 
 | File in `/fiio` | License | Use in discfw | Loaded by |
 |---|---|---|---|
@@ -25,9 +30,13 @@ The image contains none of them. `S11modules` mounts FiiO's recovery root file s
 | `lib/firmware/wifi_bcm/nvram_ap6212a.txt` | proprietary | board calibration for the radio | `bcmdhd` |
 | `lib/firmware/bt_bcm/BCM4343A1_001.002.009.1026.1055.hcd` | Broadcom, proprietary | Bluetooth patch | `brcm_patchram_plus` |
 
-discfw does not load the recovery's `soc_watchdog.ko`, `soc_gpio.ko`, `soc_efuse.ko` and the other modules there (V2.57's `soc_adc.ko` is not in the recovery at all): discd reads the ADC itself (see [ADC](#adc-jack-and-usb-detection)), `discreset` drives the watchdog itself (see [Reboot](#reboot-watchdog-reset)), and nothing uses `/dev/gpio` or the eFuse. `bcmdhd` needs the other three modules: it imports functions from each. The other radio files there (the factory-test Wi-Fi firmware, `BCM43438_A1.cal`, six Bluetooth patches for other chips and revisions) are not used. Settings → About lists these parts (`usr/share/discfw/blobs.tsv`). discfw uses its own `wifi_bcm/config.txt` (`PM=2` and `mpc=1`, see below): `bcmdhd` reads `config.txt` from the directory of its nvram path, `/lib/firmware/wifi_bcm/`, not from `/fiio` (the recovery's own has `PM=0`). For `disc-flash stock`, `scripts/disc-stock-image` rebuilds the stock root file system (`stock-rootfs-v257-96M.bin`) from FiiO's official V2.57 update file, `https://fiio-firmware.fiio.net/DISC/SNOWSKY_DISC_update_20260909_v257.zip` (SHA-256 `2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf`).
+- Not loaded: the recovery's `soc_watchdog.ko`, `soc_gpio.ko`, `soc_efuse.ko` and its other modules (V2.57's `soc_adc.ko` is not in the recovery). discd reads the ADC itself ([ADC](#adc-jack-and-usb-detection)), `discreset` drives the watchdog itself ([Reboot](#reboot-watchdog-reset)), and nothing uses `/dev/gpio` or the eFuse. `bcmdhd` imports functions from each of the three loaded modules.
+- Not used: the other radio files in the recovery (the factory-test Wi-Fi firmware, `BCM43438_A1.cal`, six Bluetooth patches for other chips and revisions).
+- discfw has its own `wifi_bcm/config.txt` (`PM=2` and `mpc=1`, see [Other workarounds](#other-workarounds)); the recovery's has `PM=0`. `bcmdhd` reads `config.txt` from the directory of its nvram path, `/lib/firmware/wifi_bcm/`, not from `/fiio`.
+- Settings → About lists these parts (`usr/share/discfw/blobs.tsv`).
+- For `disc-flash stock`, `scripts/disc-stock-image` rebuilds the stock root file system (`stock-rootfs-v257-96M.bin`) from FiiO's official V2.57 update file, `https://fiio-firmware.fiio.net/DISC/SNOWSKY_DISC_update_20260909_v257.zip` (SHA-256 `2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf`).
 
-The kernel and the modules are GPL, but FiiO has not published their source. FiiO's open-source page: `https://fiio.com/opensourcelicenses` (written offer, `support@fiio.net`). Images built from this tree contain none of these files; a post-build check fails the build if a `.ko` or a firmware file other than `config.txt` gets into the image.
+The kernel and the modules are GPL, but FiiO has not published their source. FiiO's open-source page: `https://fiio.com/opensourcelicenses` (written offer, `support@fiio.net`). A post-build check fails the build if a `.ko` file or a firmware file other than `config.txt` is in the image.
 
 ## DAC: CS43131 driver
 
@@ -57,7 +66,7 @@ Rules (`discd` follows them):
 
 - Opening runs a full chip init (about 0.5 s of sleeps) and sets both chips' filter to 2.
 - Closing `/dev/cs43131` is the deepest power-down: it mutes and powers down both chips, sets RST and PWR_EN low, then turns the amplifiers off (≈ 0.29 s). `_IO(0x30)` is the same but keeps RST and PWR_EN high. Closing `/dev/cs43131c` does nothing.
-- So discd keeps both nodes open while the DAC is in use and closes them to power it down. A cold start (open, filter, rate) takes ≈ 1.2 s, against 1.5 s for `_IO(0x30)` then close and reopen.
+- discd keeps both nodes open while the DAC is in use and closes them to power it down. A cold start (open, filter, rate) takes ≈ 1.2 s; `_IO(0x30)` followed by close and reopen takes 1.5 s.
 - Rate change: chip A first, then chip C. Only `SP_SRATE` changes; the clock setup is the same for the 44.1 kHz and 48 kHz families.
 - Never set the same rate again: chip C's rate ioctl always sleeps 150 ms.
 - Volume is attenuation in 0.5 dB steps: `0x00` = 0 dB, `0xFF` = most quiet.
@@ -66,7 +75,7 @@ Rules (`discd` follows them):
 ## Audio: PCM and routing
 
 - Play to `hw:0,3` (AS-DMA channel 3 → I2S3), `S32_LE`, 2 channels, at the track's rate. `S95audio` sets the route: `amixer -c 0 cset name=LO3_MUX LI11`.
-- **Stale DMA pointer** (`sound/soc/ingenic/as-v2/as-dma.c`): `.pointer` returns a position that only the period interrupt updates and only `open()` resets (there is no `.prepare`). After stop → prepare → start on the same open PCM, the first position read is the old one. If it equals the start threshold, the stream underruns 60 µs after every start, forever. Otherwise the first ~0.5 s are misplaced. **Rule: never restart a stopped PCM on the same handle; close and open it again** (≈ 1.5 ms). MPD patch `0002-alsa-reopen-instead-of-prepare-after-stop` does this after a skip or seek and in underrun recovery; shairport-sync patch `0001` after a flush or an underrun.
+- **Stale DMA pointer** (`sound/soc/ingenic/as-v2/as-dma.c`): `.pointer` returns a position that only the period interrupt updates and only `open()` resets (there is no `.prepare`). After stop → prepare → start on the same open PCM, the first position read is the old one. If it equals the start threshold, the stream underruns 60 µs after every start and never recovers. Otherwise the first ~0.5 s of audio play at the wrong position. **Rule: never restart a stopped PCM on the same handle; close and open it again** (≈ 1.5 ms). MPD patch `0002-alsa-reopen-instead-of-prepare-after-stop` does this after a skip or seek and in underrun recovery; shairport-sync patch `0001` after a flush or an underrun.
 - **Buffer size steps:** the driver accepts only some buffer sizes. So `snd_pcm_hw_params_set_buffer_time_near()` fails at 44.1 kHz when it runs before the period is set. MPD patch `0001` sets the period first, like `aplay`.
 - The ALSA mixer shows only the SoC's internal codec and the routes. DAC controls exist only as the ioctls above.
 - **S/PDIF out:** `hw:0,4` (AS-DMA channel 4) with `LO2_MUX` = `LI12`. The signal leaves on PC14 through the 3.5 mm jack. The transmitter takes 16- to 24-bit samples only: `S32_LE` fails with `EINVAL`, and an ALSA `plug` picks S32 unless its slave format is set. It also accepts 352.8 and 384 kHz, which receivers do not support; stock plays 44.1–192 kHz. Stock changes no GPIO for S/PDIF: it only powers the CS43131 down (amps off) and plays to the other PCM.
@@ -77,7 +86,7 @@ Rules (`discd` follows them):
 - `c_srate` takes one value. The rates the host sees are fixed in the kernel: 32, 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Attributes can be written only before the function is linked into a config.
 - Capture only (host → player), isochronous adaptive endpoint without feedback, no feature unit (no host volume). ALSA card `FIIO_UAC2_Gadget`, `S32_LE`, 2 channels. The capture PCM allows only the current `c_srate`.
 - The kernel ignores the host's sample-rate request. It guesses the rate from the size of the first packet, so it can report a 44.1 kHz stream as 48 kHz. It writes the guess to `c_srate` and sends a uevent on the misc device `usb_dac` (`UAC_STATE=START`, `UAC_SRATE`, `UAC_FORMAT=PCM|DSD`). Nothing is sent when the host stops a stream (alt setting 0). So `discuac` measures the rate from the data.
-- Unbinding while a stream runs queues work inside memory that `rmdir` frees. So discfw never tears the gadget down; leaving USB DAC mode is a reboot.
+- Unbinding while a stream runs queues work inside memory that `rmdir` frees, so discfw never removes the gadget; leaving USB DAC mode requires a reboot.
 
 ## Charger: SGM41513
 
@@ -90,7 +99,7 @@ Rules (`discd` follows them):
 | `_IO('I',0x2a)` | `REG02=0x21` (600 mA) |
 | `_IO('I',0x2c)` | USB host power (OTG boost), PB27 = 1 |
 
-Both `0x28` and `0x29` write `REG00=0x37`: a 2.4 A input limit on any power source. So discd does not use them for charging; it uses `0x29` only to turn the boost off after a USB device leaves (nothing is plugged in then, and the next plug-in sets the limit again: `REG00=0x24` on a PC port). It reads and writes the registers directly over `/dev/i2c-2` (address 0x1a, `I2C_SLAVE_FORCE`; FiiO's driver stays bound). Datasheet: [SGM41513 (SG Micro)](https://www.sg-micro.com/rect/assets/58a4fe4d-da1d-49a3-b312-5664211d9016/SGM41513_SGM41513A_SGM41513D.pdf).
+Both `0x28` and `0x29` write `REG00=0x37`: a 2.4 A input limit on any power source. So discd does not use them for charging; it uses `0x29` only to turn the boost off after a USB device is unplugged (then nothing is plugged in, and the next plug-in sets the limit again: `REG00=0x24` on a PC port). For charging, discd reads and writes the registers directly over `/dev/i2c-2` (address 0x1a, `I2C_SLAVE_FORCE`; FiiO's driver stays bound). Datasheet: [SGM41513 (SG Micro)](https://www.sg-micro.com/rect/assets/58a4fe4d-da1d-49a3-b312-5664211d9016/SGM41513_SGM41513A_SGM41513D.pdf).
 
 | Register | Meaning |
 |---|---|
@@ -108,8 +117,8 @@ discd's charge control, every 5 s (`src/discd/power.c`):
 - It reads the gauge and `REG08`. It changes only `REG01` bit 4 and the current bits of `REG02`.
 - Charging stops at `battery.limit` %. While the player stays plugged in, it starts again when the charge falls by `battery.resume_drop` %. On plug-in, it charges if the battery is below the limit.
 - `battery.current` selects 1.3 A or 0.6 A. `battery.temp_max` stops charging above that battery temperature (3 °C hysteresis).
-- On battery, discd always turns charging back on. So a dead discd never blocks charging. When the player is off, the stock driver's settings apply.
-- At every boot the charger driver's probe resets the charger and turns charging on, about 2 s after the kernel starts. discd takes over when inittab starts it after `rcS` (about 1.3 s of scripts), 4.3 s after the kernel starts. So each boot on USB power charges for about 2 s past the limit, about 0.4 mAh at 600 mA.
+- On battery, discd always turns charging back on, so a dead discd never blocks charging. When the player is off, the stock driver's settings apply.
+- At every boot the charger driver's probe resets the charger and turns charging on, about 2 s after the kernel starts. discd takes control 4.3 s after the kernel starts, when inittab starts it after `rcS` (about 1.3 s of scripts). So each boot on USB power charges for about 2 s past the limit, about 0.4 mAh at 600 mA.
 - While the boost is on (`REG01` bit 5), discd changes nothing and reports the battery as not powered.
 
 ## Fuel gauge: CW2217
@@ -118,24 +127,24 @@ discd's charge control, every 5 s (`src/discd/power.c`):
 
 The driver polls the gauge every second (`cw_bat_work`, 100 jiffies): voltage, capacity, temperature, current, cycle count and register 0xA6. Each poll is a burst of about 22 I2C-2 interrupts lasting about 0.1 s. No setting changes the interval. FiiO's charger driver has no periodic work.
 
-The battery current is in register 0x0E: signed 16-bit, big-endian, negative while discharging. discd reads it over I2C (`ma`). From a shell: `i2ctransfer -f -y 2 w1@0x64 0x0e r2`. One count = 0.783 mA, which fits a 2 mΩ sense resistor. This was calibrated against the charger's regulated charge current: 600 mA read 765 counts and 1320 mA read 1687, with the input limit raised so the input didn't cap the charge (REG0A showed no DPM). With charging held on USB it reads 2 counts. A 10 mΩ assumption (0.16 mA per count) reads 4.9× low.
+The battery current is in register 0x0E: signed 16-bit, big-endian, negative while discharging. discd reads it over I2C (`ma`). From a shell: `i2ctransfer -f -y 2 w1@0x64 0x0e r2`. One count = 0.783 mA, which fits a 2 mΩ sense resistor. Calibrated against the charger's regulated charge current: 600 mA read 765 counts and 1320 mA read 1687, with the input limit raised so that it did not limit the charge (REG0A showed no DPM). With charging held on USB, it reads 2 counts. Assuming 10 mΩ (0.16 mA per count) reads 4.9× too low.
 
 ## USB-C: AW35615
 
-The kernel has a full Type-C and PD stack with sysfs files in `/sys/bus/i2c/devices/2-0022/control/`. `typec_state` is safe to read (`4 AttachedSink` on a PC port). **Trap:** just *reading* `control/reinitialize` re-initializes the chip. Never read every file in that directory (for example with `grep -r`).
+The kernel has a full Type-C and PD stack with sysfs files in `/sys/bus/i2c/devices/2-0022/control/`. `typec_state` is safe to read (`4 AttachedSink` on a PC port). **Trap:** *reading* `control/reinitialize` re-initializes the chip. Never read every file in that directory (for example with `grep -r`).
 
 ## USB host
 
 - Role: `/sys/class/usb_role/13500000.otg_new-role-switch/role` (`none`, `host`, `device`). The ACM gadget can stay bound; a device enumerates about 0.1 s after `host` is written.
 - The AW35615 is dual-role with Try.SNK (`port_type drp`, `sink_pref 1`). A USB-C sink goes `2 Unattached` → `9 TrySink` → `6 AttachedSource` in about 0.5 s, and the kernel turns the charger's boost on by itself (`REG00=0x0B`, `REG01=0x26`, `REG08` power source 111, PB27 = 1). The role stays `device`.
 - **Bug:** the kernel never turns the boost off. After the device is unplugged (`2 Unattached`), 5 V stays on the port. `_IO('I',0x29)` turns it off (`REG01=0x16`, PB27 = 0); a PC plugged in afterwards is detected as usual.
-- `snd-usb-audio` is built in (UAC1 and UAC2). The card id can be renamed: `printf DiscUSB > /sys/class/sound/cardN/id` (no newline; `/proc/asound/DiscUSB` follows). Unplugging during playback ends the stream with `ENODEV`; the card and its index go away once the last client closes it.
+- `snd-usb-audio` is built in (UAC1 and UAC2). The card id can be renamed: `printf DiscUSB > /sys/class/sound/cardN/id` (no newline; `/proc/asound/DiscUSB` follows). Unplugging during playback ends the stream with `ENODEV`; the card and its index are removed when the last client closes it.
 - Measured with a FiiO KA5 (2972:0055; UAC2 asynchronous, 44.1–768 kHz, S16_LE, S24_3LE, S32_LE; mixer `PCM` −63.5–0 dB with a switch): every rate plays clean. At 768 kHz about 3 % CPU and 8,000 `otg` interrupts per second. Battery current about 250 mA idle with the DAC powered, 340 mA playing, 100 mA after the boost goes off.
 
 ## SD card and SDIO
 
 - `soc_msc` runs two controllers: `mmc1` is the microSD slot (MSC2), `mmc0` the SDIO link to the Wi-Fi chip (MSC1). MSC0 is off.
-- FiiO's parameters give the card slot `broken-cd` and no card-detect pin, so the MMC core checks the slot every second: one `mmc1` interrupt per second while idle. Card hot-plug relies on this.
+- FiiO's parameters give the card slot `broken-cd` and no card-detect pin, so the MMC core checks the slot every second: one `mmc1` interrupt per second while idle. Card hot-plug depends on this polling.
 - `bcmdhd` powers the radio, turns on its 32.768 kHz clock (`soc_utils`) and then starts the SDIO card scan itself (`jzmmc_manual_detect`). With Wi-Fi off, its threads (`dhd_dpc_sdio`, `dhd_rxf_sdio`, `dhd_watchdog_th`, `ext_eventd`) stay asleep.
 
 ## Screen, touch, backlight
@@ -151,7 +160,7 @@ The kernel has a full Type-C and PD stack with sysfs files in `/sys/bus/i2c/devi
 
 ## Buttons
 
-`x2000_key` on `/dev/input/event0`. The kernel times the presses itself. Short and double presses arrive only after the gesture ends, as an instant press/release pair. A hold is live: press when the hold is detected, repeat about every 40 ms, release at the real release. Codes:
+`x2000_key` on `/dev/input/event0`. The kernel classifies the presses itself. Short and double presses arrive after the gesture ends, as an immediate press/release pair. A hold arrives live: a press when the hold is detected, a repeat about every 40 ms, a release at the real release. Codes:
 
 | Button | Press | Double | Hold |
 |---|---|---|---|
@@ -182,13 +191,13 @@ The SoC ADC (SADC, 6 channels, 10 bit, 1.8 V reference) at `0x10070000`, IRQ 19.
 
 ## Reboot: watchdog reset
 
-The kernel's own restart path (`reboot(2)`) leaves the board dark and hung. So `/sbin/reboot` is a wrapper: init runs the normal shutdown, then `/usr/sbin/discreset` resets the board with the watchdog. The player is back on USB after about 7 s. Power-off works as it is.
+The kernel's own restart path (`reboot(2)`) leaves the board dark and hung. So `/sbin/reboot` is a wrapper: init runs the normal shutdown, then `/usr/sbin/discreset` resets the board with the watchdog. The player reappears on USB after about 7 s. Power-off needs no workaround.
 
 `discreset` writes the registers through `/dev/mem`, in the same order as FiiO's `soc_watchdog.ko` (`_IO('W',0x10)` on `/dev/jz_watchdog`):
 
 1. CPM `CLKGR0` (`0x10000020`): clear bit 18 (`gate_tcu`; the kernel leaves the timer unit's clock stopped).
 2. TCU `TSCR` (`0x1000203C`) = `0x10000`: start the watchdog's clock.
-3. Watchdog `TCER` (`0x10002004`) = 0, `TCSR` (`0x1000200C`) = 2 (RTC clock input, no prescaler), `TDR` (`0x10002000`) = 0, `TCNT` (`0x10002008`) = 0, then `TCER` = 1. A compare value of 0 resets the board at once.
+3. Watchdog `TCER` (`0x10002004`) = 0, `TCSR` (`0x1000200C`) = 2 (RTC clock input, no prescaler), `TDR` (`0x10002000`) = 0, `TCNT` (`0x10002008`) = 0, then `TCER` = 1. A compare value of 0 resets the board immediately.
 
 ## Other workarounds
 
@@ -196,7 +205,7 @@ The kernel's own restart path (`reboot(2)`) leaves the board dark and hung. So `
 - **Wi-Fi without a link kept its radio powered.** Stock's `config.txt` sets `wl_preinit=mpc=0`. With it, Wi-Fi switched on but not connected (no saved network in range) drew 104 mA idle instead of 66 mA. discfw sets `mpc=1`, so the chip turns the radio off between scans: about 2 mA above Wi-Fi off. A connected link is not affected.
 - **`bcmdhd` needs a 1 MB physically contiguous buffer** when it loads. After hours of uptime this can fail (`-ENOMEM`), and a failed load leaks a platform device. So `S35radio` loads it at boot and never unloads it. The chip stays powered off until Wi-Fi or Bluetooth is turned on. Fallback: drop caches, compact memory, retry.
 - **BlueZ and dual-mode headsets:** the default mixed scan saw only the LE side and paired over LE (no A2DP). So pairing scans `bredr` only and turns `pairable on` first (otherwise the pairing is not stored).
-- **Rare NAND read error:** on the first cold boot after a flash, a root file system page was read wrong once (16 bytes shifted by one byte). Squashfs has no data checksums. The bad page stayed in the page cache, and a program crashed on every start. The flash itself was correct. `guard` (started by init) drops the page cache if a crash or squashfs error is logged, or if programs keep restarting. `scripts/disc-verify` reads `mtd2` back over USB and compares every block with the image.
+- **Rare NAND read error:** on the first cold boot after a flash, a root file system page was read wrong once (16 bytes shifted by one byte). Squashfs has no data checksums. The bad page stayed in the page cache, and a program crashed on every start. The flash itself was correct. `guard` (started by init) drops the page cache after 3 crashes, restarts or squashfs errors within 10 s, and once at its own start if any were logged since boot. `scripts/disc-verify` reads `mtd2` back over USB and compares every block with the image.
 - **No IPv6:** nothing answers AAAA queries for the player's name. `mdnsd` is patched to answer with an NSEC record (RFC 6762 §6.1); macOS, iOS and Windows respect it. Avahi on Linux still waits 5 s for AAAA: use `ssh -4` or `AddressFamily inet`.
 - **Reverse DNS:** many routers never answer PTR queries for private addresses, so dropbear's reverse lookup took about 45 s per login. dropbear is built with `BR2_PACKAGE_DROPBEAR_DISABLE_REVERSEDNS`.
-- **exFAT `stat` is slow on a cold cache:** about 35 ms per entry on a 1 TB card. A folder with 784 entries took 27 s, against 4 ms for `readdir` alone. **Rule: list folders with `readdir` and `d_type`, never `stat` each entry.** Some entries (`*.BMK`, names cut to 20 characters) come back from `readdir` but fail lookup with `ENOENT`; skip them.
+- **exFAT `stat` is slow on a cold cache:** about 35 ms per entry on a 1 TB card. A folder with 784 entries took 27 s, against 4 ms for `readdir` alone. **Rule: list folders with `readdir` and `d_type`, never `stat` each entry.** Some entries (`*.BMK`, names cut to 20 characters) are listed by `readdir` but fail lookup with `ENOENT`; skip them.

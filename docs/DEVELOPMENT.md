@@ -7,14 +7,15 @@ How discfw is built and how to work on it. To install a ready image with the fla
 ```
 Makefile                  downloads and patches Buildroot, then runs it (output in output/)
 configs/disc_defconfig    the Buildroot configuration
-package/                  our Buildroot packages: libdisc, discd, discsys, discui, lvgl, libldac, font-droid-fallback
+package/                  our Buildroot packages: libdisc, discd, discsys, discui, discrtp, lvgl, libldac, font-droid-fallback
 src/common/               libdisc: settings, key/value protocol, paths, text helpers, EQ, MPD database reader, unit tests
 src/discd/                discd (DAC, charger), discctl, the ALSA hook libdisc_hook.so, discreset
 src/discsys/              discsys (system policy), the discfw command
 src/discui/               discui (LVGL UI), unit tests
+src/discrtp/              discrtp (RTP receiver), unit tests
 board/disc/               rootfs overlay (init scripts, helpers), post-build and post-image scripts, ABI check
 patches/buildroot/        patches for Buildroot itself
-patches/packages/         patches for Buildroot packages (MPD, mdnsd, BlueZ, bluez-alsa, glib, linux-headers, brcm-patchram-plus)
+patches/packages/         patches for Buildroot packages (MPD, mdnsd, gesftpserver, shairport-sync, BlueZ, bluez-alsa, LVGL, glib, linux-headers, brcm-patchram-plus)
 scripts/                  PC tools: flash, USB shell, test without flashing, Wi-Fi, Bluetooth, PC build and tests
 scripts/device/           test scripts, installed on the player in /usr/libexec/discfw-test/
 test/                     PC UI tests (pytest): harness, scenario tests, crawler, monkey
@@ -25,13 +26,13 @@ docs/                     this documentation
 
 ## Flash partitions
 
-The player has 256 MiB of NAND flash, split into 8 partitions. Linux calls each one an MTD (memory technology device) and numbers them from 0: `/dev/mtd0` … `/dev/mtd7`. discfw writes only `mtd2` and its own folder on `mtd7`. Everything else stays FiiO's, so the way back to stock is simple: write the stock `mtd2` again.
+The player has 256 MiB of NAND flash, split into 8 partitions. Linux calls each one an MTD (memory technology device) and numbers them from 0: `/dev/mtd0` … `/dev/mtd7`. discfw writes only `mtd2` and its own folder on `mtd7`. Everything else stays FiiO's, so going back to stock means writing the stock `mtd2` again.
 
 | Partition | Name | Size | Holds | Used | discfw |
 |---|---|---|---|---|---|
 | `mtd0` | uboot | 2 MiB | FiiO's boot loader (SPL with the RAM settings) | first, at every boot | never written |
 | `mtd1` | kernel | 8 MiB | FiiO's Linux 4.4.94 kernel | normal boot | never written |
-| `mtd2` | rootfs | 128 MiB | root file system (squashfs, read-only) | normal boot | **the discfw image** (96 MiB written, about 20 MiB used) |
+| `mtd2` | rootfs | 128 MiB | root file system (squashfs, read-only) | normal boot | **the discfw image** (96 MiB written, about 25 MiB used) |
 | `mtd3` | kernel2 | 8 MiB | recovery kernel | recovery boot, when `mtd5` asks for it | never written |
 | `mtd4` | rootfs2 | 25 MiB | recovery root file system | recovery boot | never written |
 | `mtd5` | ota | 1 MiB | update state: the boot loader reads it to pick normal or recovery boot | every boot | never written |
@@ -74,15 +75,15 @@ Results in `output/images/`:
 - `disc-rootfs-96M.bin`: the same image padded to 96 MiB, for `disc-flash`.
 - `sha256sums.txt`.
 
-The image contains no FiiO file: the player's own recovery partition provides them at boot (see [Blobs and stock firmware](../README.md#blobs-and-stock-firmware)).
+The image contains no FiiO file: discfw loads them at boot from the player's own recovery partition (see [Blobs and stock firmware](../README.md#blobs-and-stock-firmware)).
 
 Details:
 
 - `make` downloads Buildroot 2026.02.3 into `dl/`, checks its SHA-256, applies `patches/buildroot/`, loads `configs/disc_defconfig` and builds into `output/`. All downloads go to `dl/`; keep it between builds.
-- `make br-<target>` runs any Buildroot target, for example `make br-discui-rebuild`, `make br-menuconfig`, `make br-legal-info`. `make menuconfig` and `make savedefconfig` work as usual.
+- `make br-<target>` runs any Buildroot target, for example `make br-discui-rebuild`, `make br-menuconfig`, `make br-legal-info`. `make menuconfig` and `make savedefconfig` also work.
 - Buildroot does not track dependencies. After a package's configure options change, run `make br-<pkg>-dirclean` before the rebuild.
 - ccache is on (`~/.buildroot-ccache`, shared with the container).
-- `board/disc/check-abi.sh` fails the build if any ELF file is not NaN2008 + FP64. `post-build.sh` fails it if a `.ko` or a radio firmware file gets into the image.
+- `board/disc/check-abi.sh` fails the build if any ELF file is not NaN2008 + FP64. `post-build.sh` fails it if a `.ko` file or a radio firmware file is in the image.
 - `board/disc/post-image.sh` pads `rootfs.squashfs` to the writer's fixed 96 MiB (`disc-rootfs-96M.bin`) and writes `sha256sums.txt`.
 
 Patches:
@@ -99,14 +100,16 @@ Patches:
 | `mpd/0006-update-expose-embedded-cue-sheets-as-directories` | embedded sheets become tracks in the database, like `.cue` files; one sheet per file; no null call for playlist plugins without a stream reader |
 | `mpd/0007-update-keep-what-a-cancelled-walk-did-not-visit` | MPD exiting during a scan (power-off) deleted everything the scan had not reached yet |
 | `mdnsd/0001-nsec-for-missing-aaaa` | answer AAAA queries with NSEC (no IPv6) |
+| `gesftpserver/0001-v3-clamp-times-skip-unstatable-entries` | a bad timestamp or an unreadable entry ended the SFTP session: SFTP v3 times are clamped to 0..UINT32_MAX (sysfs and tmpfs files created before discfw sets the clock are dated 1960), and READDIR skips entries that `lstat` rejects (some exFAT entries) |
 | `shairport-sync/0001-alsa-reopen-instead-of-prepare-after-flush-or-underrun` | the stock DMA driver keeps a stale pointer after stop: AirPlay's flush at the start of playback left the output stalled and silent |
 | `bluez5_utils/0001-a2dp-clear-local-sep-stream-after-rejected-setconf` | after bluez-alsa rejects a headset's configuration, BlueZ kept the stream on that local endpoint, so every later codec switch onto it failed with "Device or resource busy" (upstream ef54133) |
-| `bluez5_utils/0002-a2dp-discover-remote-endpoints-on-every-connection` | BlueZ cached a headset's codecs forever (a headset that connects first is not asked again, a known SEP keeps its cached codec, forgetting the device keeps the cache), so LDAC switched on in a headset's app never showed; now every connection asks, and only the last used codec pair comes from the cache |
+| `bluez5_utils/0002-a2dp-discover-remote-endpoints-on-every-connection` | BlueZ cached a headset's codecs forever (a headset that connects first is not asked again, a known SEP keeps its cached codec, forgetting the device keeps the cache), so LDAC switched on in a headset's app never appeared; now every connection asks, and only the last used codec pair comes from the cache |
 | `bluez-alsa/0001-a2dp-aac-accept-old-rfa-channel-bits` | the Lenovo thinkplus LP23 asks for AAC stereo with the old reserved channel bits set (now 5.1/7.1); bluez-alsa rejected it and the earbuds, when they connected first, stayed without audio |
+| `lvgl/0001-canvas-drop-the-buffer-not-the-pointer-field` | the canvas destructor passed the address of its buffer pointer to the image cache ("invalid magic" errors when the About QR code closed); the qrcode destructor now also clears the freed pointer |
 | `libglib2/0001-meson-link-test-statx` | uClibc-ng declares `statx`, but the 4.4 headers lack it |
 | `linux-headers/0001-scripts-unifdef-rename-constexpr` | build fix for host gcc 15 (C23) |
 | `brcm-patchram-plus/0001-wait-with-pause-not-sleep-uint-max` | wait with `pause()` instead of a long `sleep()` |
-| `brcm-patchram-plus/0002-wait-250-ms-for-the-firmware-to-boot` | wait 250 ms after Launch RAM, as Linux `btbcm` does: the reset sent at once was lost and resent only after 4 s |
+| `brcm-patchram-plus/0002-wait-250-ms-for-the-firmware-to-boot` | wait 250 ms after Launch RAM, as Linux `btbcm` does: the reset sent immediately was lost and resent only after 4 s |
 
 ### Build in a container
 
@@ -116,17 +119,17 @@ This needs only Docker or Podman:
 scripts/docker-build
 ```
 
-It runs `make` in a Debian 12 container as your user. The checkout is mounted at its own path. Arguments run another command, for example `scripts/docker-build make br-discui-rebuild`. `dl/` and `output/` stay on the PC. It uses Podman if installed. `DISC_ENGINE=docker` picks Docker. A PC build and a container build cannot share `output/`: run `rm -rf output` to switch.
+It runs `make` in a Debian 12 container as your user. The checkout is mounted at its own path. Arguments run another command, for example `scripts/docker-build make br-discui-rebuild`. `dl/` and `output/` stay on the PC. It uses Podman if installed; `DISC_ENGINE=docker` selects Docker. A PC build and a container build cannot share `output/`: run `rm -rf output` to switch.
 
 ### Builds on GitHub
 
-`.github/workflows/build.yml` builds the image in the container (`scripts/docker-build`), tests and builds the flasher app for macOS and Windows, and checks the image with a command-line build of the flasher for Linux. On every push to `master` the result replaces the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly): the image `discfw-DATE-COMMIT.squashfs` (the build's `rootfs.squashfs`; date and commit from its `/etc/discfw-release`), the flasher files and `sha256sums.txt`. It also runs on every pull request (the image is built from the PR's own commit), and by hand on any branch (Actions → build → Run workflow, or `gh workflow run build.yml --ref BRANCH`; this works once `build.yml` is on `master`). There the files stay in the run's artifacts, and the release does not change. `dl/` and ccache are cached between runs. A push or pull request that changes only `*.md` files and `docs/` starts no build and no tests.
+`.github/workflows/build.yml` builds the image in the container (`scripts/docker-build`), tests and builds the flasher app for macOS and Windows, and checks the image with a command-line build of the flasher for Linux. On every push to `master` the result replaces the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly): the image `discfw-DATE-COMMIT.squashfs` (the build's `rootfs.squashfs`; date and commit from its `/etc/discfw-release`), the flasher files and `sha256sums.txt`. It also runs on every pull request (the image is built from the PR's own commit) and manually on any branch (Actions → build → Run workflow, or `gh workflow run build.yml --ref BRANCH`). For those runs the files stay in the run's artifacts and the release is unchanged. `dl/` and ccache are cached between runs. A push or pull request that changes only `*.md` files and `docs/` starts no build and no tests.
 
-`.github/workflows/flasher-packages.yml` builds the flasher's Linux packages with [omnipackage](https://omnipackage.org) (`flasher-app/.omnipackage/`) for every configured distribution, x86_64 and aarch64, and publishes them to the [nightly package repository](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) on every push to `master` that changes `flasher-app/` (not only `*.md`), or by hand. Its `.env` (signing key, storage credentials) comes from the `OMNIPACKAGE_DOTENV` secret.
+`.github/workflows/flasher-packages.yml` builds the flasher's Linux packages with [omnipackage](https://omnipackage.org) (`flasher-app/.omnipackage/`) for every configured distribution, x86_64 and aarch64, and publishes them to the [nightly package repository](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) on every push to `master` that changes `flasher-app/` (not only `*.md`), or manually. Its `.env` (signing key, storage credentials) comes from the `OMNIPACKAGE_DOTENV` secret.
 
 ## Flash with scripts
 
-The scripts are the other way to install. They need the build above. They use the SoC's mask-ROM USB mode and the flasher of the [diskOS](https://github.com/b0hemia/diskOS) project. `scripts/disc-flash` downloads a fixed diskOS version into `dl/` and sets it up. You do not need to install diskOS.
+The scripts are the alternative to the flasher app. They need the build above and use the SoC's mask-ROM USB mode with the flasher of the [diskOS](https://github.com/b0hemia/diskOS) project. `scripts/disc-flash` downloads a pinned diskOS version into `dl/` and sets it up; no diskOS install is needed.
 
 1. Check everything without the player:
 
@@ -152,7 +155,7 @@ scripts/disc-flash rootfs
 
 Before writing, the diskOS writer checks that the kernel and the recovery system are FiiO V2.57. It writes only `mtd2`, skips bad blocks and reads every block back.
 
-If a flash fails, read the message. If the result is unknown, the player may still be writing: leave it connected for 25 minutes. Each new try needs a full power-off and mask-ROM mode again.
+If the result is unknown, the player may still be writing: leave it connected for 25 minutes. Each retry needs a full power-off and mask-ROM mode again.
 
 ## Update with scripts
 
@@ -160,7 +163,7 @@ If a flash fails, read the message. If the result is unknown, the player may sti
 scripts/disc-update
 ```
 
-No mask-ROM mode needed, only the USB cable. It boots the new image once, then writes only the changed blocks of `mtd2` and checks them. This takes one to two minutes, a mask-ROM flash about 20. If it fails halfway, run `disc-update` again before you reboot, or use `disc-flash rootfs`. Details: [Test without flashing](#test-without-flashing).
+No mask-ROM mode needed, only the USB cable. It boots the new image once, then writes only the changed blocks of `mtd2` and checks them. This takes 1–2 minutes; a mask-ROM flash takes about 20. If it fails halfway, run `disc-update` again before you reboot, or use `disc-flash rootfs`. Details: [Test without flashing](#test-without-flashing).
 
 ## Back to stock with scripts
 
@@ -177,14 +180,14 @@ Then steps 4–6 of [Flash with scripts](#flash-with-scripts). This writes FiiO'
 | CPU flags | `BR2_mips_32r5` + NaN2008 + FP64, `-ffp-contract=off` | The FPU is IEEE 754-2008 only; the stock user space is FP64/NaN2008. Buildroot has no XBurst2 option. |
 | libc | uClibc-ng 1.0.57, **32-bit `time_t`**, kernel headers 4.4.302 | Kernel 4.4 lacks the 64-bit-time ioctls for ALSA and input. musl always uses 64-bit time; glibc with NaN2008 needs headers 4.5 or newer. |
 | Init | BusyBox init + mdev. `/linuxrc` runs `/sbin/init`. When a one-time test boot is armed, it loop-mounts `/usr/data/discfw/boot/rootfs.sqfs` and switches into it. | The stock boot loader passes `init=/linuxrc`. Any failure before the switch boots the NAND image. A RAM copy of the root file system was tried and dropped: without swap, its 17 MB (14.5 % of RAM) stay pinned. |
-| Supervision | see [below](#supervision) | A crashed daemon restarts alone and rebuilds its state from MPD, discd and sysfs. No "kill everything" supervisor like stock's. |
+| Supervision | see [below](#supervision) | A crashed daemon restarts on its own and rebuilds its state from MPD, discd and sysfs. Unlike stock, nothing restarts the whole stack. |
 | System policy | `discsys` (GLib): buttons, screen power (backlight, `bl_power`, panel and touch sleep, display engine scan-out), power profiles, low battery, settings, volume, library scan policy, Wi-Fi, Bluetooth. Line protocol on `/run/discsys.sock`, command `discfw`. | Buttons, volume, power-off and screen timeouts work while the UI is dead or restarting. |
 | Audio | MPD → ALSA `disc` (a `hooks` PCM over `hw:0,3`) → `libdisc_hook.so` → `discd` | On `hw_params` the hook sets the DAC rate and unmutes. On `hw_free` or close it sends `release` (mute after 500 ms unless a new stream unmutes first). So every ALSA client gets the right DAC state, and reopening at the same rate never touches the DAC. MPD: `format "*:32:2"`, DAC rates in `allowed_formats` (others resample to 44.1 kHz), `period_time 40000`. |
 | Equalizer | see [below](#equalizer) | Works for MPD, `discuac` and Bluetooth without patching MPD. |
-| DAC | `discd` opens `/dev/cs43131` and `/dev/cs43131c` once and keeps them open | Opening runs the full init. Rate change = rate on A, then on C. `audio.balance`, `audio.filter`, `audio.dre` use the stock driver's ioctls, sent only once they differ from the default. |
+| DAC | `discd` opens `/dev/cs43131` and `/dev/cs43131c` once and keeps them open | Opening runs the full init. Rate change = rate on A, then on C. `audio.balance`, `audio.filter`, `audio.dre` use the stock driver's ioctls, sent only when they differ from the default. |
 | USB DAC bridge | `discuac`: a capture thread reads the gadget into a 1 s ring. The main thread opens `disc` (or `disc_spdif24`/`176`/`192`) at the measured rate. It drops or repeats single frames to keep 30 ms of buffer (up to 500 ppm drift). | The kernel guesses the host's rate wrong, so `discuac` measures it. Opening the DAC at a new rate takes about 200 ms, longer than the gadget's buffer lasts at 384 kHz. Measured: 3 % CPU at 384 kHz; the test PC ran 244 ppm fast at 44.1 and 48 kHz. |
-| Output routing | discsys (`output.c`, Player mode) enables one MPD output: `USB` if discd reports a USB DAC ready, else `BT` while a bluez-alsa A2DP PCM exists (held 6 s through a codec switch or a dropped link while the headset is still connected), else `DAC`. One command list enables the new output and disables the rest; playback pauses around it and resumes. On a loss it pauses per `audio.pause_usb_loss` / `audio.pause_bt_loss`, or resumes on the next output (also after an MPD error pause). For 3 s after start it does not step down, while MPD restores outputs and Bluetooth comes up. | One place knows every output (it replaced the `discbt` shell loop), so volume, EQ, toasts and the internal DAC's power-down follow the same decision. |
-| USB host | discd (`usbhost.c`, 250 ms tick, Player mode only): `typec_state` `AttachedSource` for 2 ticks → role `host`. The first ALSA card with `usbid` and a playback PCM, the same for 2 ticks (7 after it vanished with the cable still attached: a plug wobbling on the way out re-enumerates the DAC), is renamed `DiscUSB` and its mixer probed (playback dB range ≥ 30 dB; PCM, Master, Headphone, Speaker first). Detach → role `device` and 5 V off (`_IO('I',0x29)`). A non-audio device, or no card in 10 s → role `device`, 5 V off until unplugged. discsys sends the volume (`usbvol`) and keeps MPD at 100; discd sets the control in dB with the internal DAC's curve. | The kernel powers the port on a sink attach but never powers it off ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)). The fixed card id gives ALSA a stable name whatever the card index. The mixer is opened per change, so discd never holds the card when it goes away. |
+| Output routing | discsys (`output.c`, Player mode) enables one MPD output: `USB` if discd reports a USB DAC ready, else `BT` while a bluez-alsa A2DP PCM exists (held 6 s through a codec switch or a dropped link while the headset is still connected), else `DAC`. One command list enables the new output and disables the rest; playback pauses around it and resumes. On a loss it pauses per `audio.pause_usb_loss` / `audio.pause_bt_loss`, or resumes on the next output (also after an MPD error pause). For 3 s after start it does not switch to a lower-priority output, while MPD restores outputs and Bluetooth starts. | One component decides the output, so volume, EQ, toasts and the internal DAC's power-down follow the same decision. |
+| USB host | discd (`usbhost.c`, 250 ms tick, Player mode only): `typec_state` `AttachedSource` for 2 ticks → role `host`. The first ALSA card with `usbid` and a playback PCM, the same for 2 ticks (7 after it vanished with the cable still attached: a plug wobbling on the way out re-enumerates the DAC), is renamed `DiscUSB` and its mixer probed (playback dB range ≥ 30 dB; PCM, Master, Headphone, Speaker first). Detach → role `device` and 5 V off (`_IO('I',0x29)`). A non-audio device, or no card in 10 s → role `device`, 5 V off until unplugged. discsys sends the volume (`usbvol`) and keeps MPD at 100; discd sets the control in dB with the internal DAC's curve. | The kernel powers the port on a sink attach but never powers it off ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)). The fixed card id gives ALSA a stable name whatever the card index. The mixer is opened per change, so discd never holds the card when it is removed. |
 | USB buttons | discsys (`usbkeys.c`): while a USB DAC is ready, it opens each `/dev/input/event*` on the USB bus that has a media key, and scans again 2 s later. It maps kernel key codes (`KEY_VOLUMEUP`, `KEY_PLAYPAUSE`, `KEY_NEXTSONG`…), counts play/pause presses itself and repeats held volume keys. | DACs, dongles and USB-C headsets send the standard HID consumer usages, which the kernel maps to the same key codes for every device. One-button remotes leave multi-press to the host, and not every device repeats a held key. |
 | Shutdown | `S95audio stop` pauses MPD (position kept), stops it, then powers the DAC down | no pop at power-off |
 | Charge limit | `discd`, every 5 s ([STOCK_KERNEL.md](STOCK_KERNEL.md#charger-sgm41513)) | The stock ioctls also force a 2.4 A input limit. Unplugged → charging on, so a dead `discd` never blocks charging. |
@@ -196,7 +199,7 @@ Then steps 4–6 of [Flash with scripts](#flash-with-scripts). This writes FiiO'
 | USB | configfs gadget per boot mode (`S14usbgadget`, mode from `/run/discfw.mode`): Player, Bluetooth receiver, AirPlay receiver and RTP receiver = ACM (device class `0xef/02/01`, IAD, so Windows binds its in-box `usbser.sys`); USB storage = ACM + `mass_storage` on `/dev/mmcblk0`; USB DAC = `uac2` alone, bridged to the DAC by `discuac` | FiiO's kernel drops every other function from a config with `uac2`, and unbinding it mid-stream is unsafe. So each gadget is built once per boot, and modes switch by restart: `S13data` reads `mode.next` once, else `mode.default`. |
 | S/PDIF | `audio.spdif`: MPD plays to `hw:0,4` (DMA4 → `LO2_MUX`), 24-bit, ≤ 192 kHz; discd keeps the DAC powered down | as stock: the 3.5 mm jack carries S/PDIF while the DAC amps are off |
 | Bluetooth receiver | boot mode `btrx`: bluez-alsa as A2DP sink (SBC, AAC, aptX, aptX HD), `bluealsa-aplay` into `default` (→ `disc`) with no software volume; MPD sleeps. discsys follows the connected phone (A2DP Source UUID), its `MediaPlayer1` for track and controls, and its transport `Volume` for the DAC volume | same path as the USB DAC: discd gets the rate from the hook, the DAC attenuates once. LDAC cannot be received (no decoder in the build). |
-| AirPlay receiver | boot mode `airplay`: shairport-sync 4.3.7 built for AirPlay 2 (OpenSSL, avahi, D-Bus interface), nqptp for PTP timing (UDP 319/320), avahi-daemon instead of mdnsd for mDNS; ALSA output into `default` (→ `disc`) or `disc_spdif24`, 44.1 kHz S32, periods of 2048 frames in a 16384-frame buffer, precision timing, `interpolation = "basic"`, the sender's volume as software attenuation (`volume_range_db = 60`, `dasl_tapered`); MPD sleeps, Wi-Fi forced on, Bluetooth off. `mode-run` writes `/run/shairport-sync.conf` (name from `net.airplay_name`, device ID from the Wi-Fi MAC). discsys `airplay.c` reads `org.gnome.ShairportSync` over D-Bus: `Active`, `RemoteControl.PlayerState`, `ClientName` and `Metadata`; the player's keys set the DAC volume (`vol.airplay`), apart from the sender's | only avahi can publish `_airplay._tcp` and update its TXT records (shairport-sync's other mDNS backends register one service), so the mode swaps the responder; mdnsd and its NSEC patch stay for Player. AirPlay 2 has no remote control in shairport-sync (`AIRPLAY2.md`), so keys can't drive the sender and the player can't move the sender's slider; the two volumes stay separate, like a speaker with its own knob. The sleep timer calls `DropSession`. AirPlay 1 senders work through shairport-sync's classic fallback. Patch `shairport-sync/0001`: a flush or an underrun reopens the PCM (the stale DMA pointer below left the output stalled and silent). |
+| AirPlay receiver | boot mode `airplay`: shairport-sync 4.3.7 built for AirPlay 2 (OpenSSL, avahi, D-Bus interface), nqptp for PTP timing (UDP 319/320), avahi-daemon instead of mdnsd for mDNS; ALSA output into `default` (→ `disc`) or `disc_spdif24`, 44.1 kHz S32, periods of 2048 frames in a 16384-frame buffer, precision timing, `interpolation = "basic"`, the sender's volume as software attenuation (`volume_range_db = 60`, `dasl_tapered`); MPD sleeps, Wi-Fi forced on, Bluetooth off. `mode-run` writes `/run/shairport-sync.conf` (name from `net.airplay_name`, device ID from the Wi-Fi MAC). discsys `airplay.c` reads `org.gnome.ShairportSync` over D-Bus: `Active`, `RemoteControl.PlayerState`, `ClientName` and `Metadata`; the player's keys set the DAC volume (`vol.airplay`), apart from the sender's | only avahi can publish `_airplay._tcp` and update its TXT records (shairport-sync's other mDNS backends register one service), so the mode swaps the responder; mdnsd and its NSEC patch stay for Player. AirPlay 2 has no remote control in shairport-sync (`AIRPLAY2.md`), so keys can't drive the sender and the player can't move the sender's slider; the two volumes stay separate, like a speaker with its own knob. The sleep timer calls `DropSession`. AirPlay 1 senders work through shairport-sync's classic fallback. Patch `shairport-sync/0001`: a flush or an underrun reopens the PCM (the stale DMA pointer, [STOCK_KERNEL.md](STOCK_KERNEL.md#audio-pcm-and-routing), left the output stalled and silent). |
 | RTP receiver | boot mode `rtp`: `discrtp` (C, `src/discrtp`) is a sink for PipeWire's `module-rtp-session`. It publishes one `_pipewire-audio._udp` service per rate through avahi-daemon (libavahi-client; TXT `subtype=audio format=S24BE rate=R channels=2`, ctrl/data UDP ports 46100/46101 for 44.1 kHz, then 2 per rate) and answers the PC's AppleMIDI handshake (IN → OK on the ctrl and data ports, CK0 → CK1, BY). L24 RTP goes into a jitter buffer placed by RTP timestamp (gaps up to the target filled with silence, larger jumps rebase, late packets dropped), then to ALSA `disc` (→ EQ → DAC) or `disc_spdif24`, S32_LE, 10 ms periods in a 40 ms buffer. A PI loop on the per-second peak of buffer + ALSA delay (EMA 10 s, 10 ms dead band) sets a slip rate (±500 ppm): one frame dropped or repeated per accumulated frame. Threads: UDP receive (SCHED_FIFO 30), audio (SCHED_FIFO 40), control socket `/run/discrtp.sock` (`status`, `hold`, `resume`). It reports state changes to discsys (`rtp report …`); discsys `rtp.c` turns them into `!rtp` events and sends `hold`/`resume` for the play key, headphone unplug and sleep timer. MPD sleeps, Wi-Fi forced on, Bluetooth off. Accepts only senders in the Wi-Fi subnet. | rtp-session needs nothing on the PC but a config drop-in, and its handshake means the player never sends unasked (no firewall holes on the PC). PipeWire never re-sends IN, so the player re-sends its OK up to 5 times. A restarted discrtp adopts a stream already running on a data port. Frame slip keeps the code simple; trimming the I2S clock would keep the output bit-perfect. |
 | Display engine | discsys stops the DPU's scan-out after panel sleep and restarts it before wake, by reading `/sys/class/graphics/fb0/device/debug/test_fb_disable` / `test_fb_enable`; `/run/dpu.stopped` marks it stopped | 3.0 mA less while paused, 4.4 mA while playing. Never FBIOBLANK: POWERDOWN leaves the panel dark until reboot. |
 | Reboot | `/sbin/reboot` wrapper → `discreset` (watchdog reset) | the kernel's restart path hangs |
@@ -231,7 +234,7 @@ Then init starts the services in `/etc/inittab`:
 | `guard` | watches for crashes and flash read errors; saves the clock every 10 minutes |
 | `getty` | a root shell on the USB serial port and on the UART |
 
-At power-off the start scripts stop in reverse order: MPD saves its place, the DAC powers down, the data partition is unmounted.
+At power-off the start scripts stop in reverse order: MPD saves the playback position, the DAC powers down, the data partition is unmounted.
 
 ### While it plays
 
@@ -256,16 +259,16 @@ flowchart TD
 - **discd** drives the DAC and the charger through FiiO's kernel drivers.
 - **discsys** is the system policy: buttons, screen, power profiles, settings, Wi-Fi, Bluetooth, volume.
 - **discui** is the UI. It draws on `/dev/fb0` and talks to MPD and discsys.
-- Settings and state live in `/usr/data/discfw` on the stock data partition (`mtd7`). Music lives on the microSD card.
+- Settings and state are stored in `/usr/data/discfw` on the stock data partition (`mtd7`). Music is on the microSD card.
 - The stock kernel stays, so discfw needs 4 FiiO kernel modules and the radio firmware. It loads them at boot from the player's recovery partition (see [Blobs and stock firmware](../README.md#blobs-and-stock-firmware)).
 
 ### Supervision
 
 - inittab `respawn`: `discd`, `discsys`, `mpd-run`, `mode-run` (USB DAC, Bluetooth receiver, AirPlay and RTP bridges; in AirPlay and RTP modes it also starts avahi-daemon under `respawn`, and in AirPlay mode nqptp), `discui`, `guard`.
-- The `respawn` helper restarts a daemon 2 s after it exits. Used for the daemons that init scripts start and stop: `dbus-daemon`, `bluetoothd`, `wpa_supplicant`, `wpa_cli`, `udhcpc`, `dropbear`. bluealsa has its own loop.
-- When bluetoothd comes back, discsys reconnects the headset it lost.
+- The `respawn` helper restarts a daemon 2 s after it exits. Init scripts start these daemons under it: `dbus-daemon`, `bluetoothd`, `wpa_supplicant`, `wpa_cli`, `udhcpc`, `dropbear`. bluealsa has its own loop.
+- When bluetoothd restarts, discsys reconnects the headset that was connected.
 - discsys pings the UI every 5 s and kills it after 3 missed answers. Two UI crashes in 10 s → safe mode.
-- `guard` drops the page cache when crashes or restarts pile up (3 in 10 s), and saves the log of the first such burst of a boot to `crash.log`.
+- `guard` drops the page cache after 3 crashes, restarts or squashfs errors within 10 s, and saves the log of the first such burst of a boot to `crash.log`.
 - `mpd-run` counts only deaths by a signal other than HUP, INT or TERM as crashes. After 3 in a minute it moves the database aside (`database.bad`).
 
 ### Equalizer
@@ -280,17 +283,17 @@ flowchart TD
 
 ### Radios
 
-- `S35radio` loads `bcmdhd` with stock parameters at every boot. It also owns the Bluetooth power line and needs a 1 MB contiguous buffer, so it loads early and stays loaded. The chip stays off until used. Wi-Fi and Bluetooth then start in parallel.
+- `S35radio` loads `bcmdhd` with stock parameters at every boot. `bcmdhd` also controls the Bluetooth power line and needs a 1 MB contiguous buffer, so it is loaded early and never unloaded. The chip stays off until Wi-Fi or Bluetooth is turned on; the two start in parallel.
 - Wi-Fi: wpa_supplicant + udhcpc. `wpa_cli` runs `wifi-event`, which gets a new lease when the network changes (udhcpc alone keeps the old one until renewal).
 - Bluetooth: `brcm_patchram_plus` on `ttyS0` (the patch at 3 Mbaud, 0.7 s to `hci0`; if `hci0` is not there in 3 s, a power cycle and stock's 115200 baud, 4.9 s), bluetoothd, bluez-alsa as A2DP source (as A2DP sink in the Bluetooth receiver mode). `bt.autoreconnect=0` runs bluetoothd on a copy of `main.conf` with `ReconnectAttempts = 0` and skips the auto-connect at `bt on`.
 - bluez-alsa codecs: SBC and AAC (fdk-aac) by default, plus `-c aptx -c aptx-hd -c ldac -c opus`. LDAC comes from `package/libldac` (float build: the fixed-point build costs more CPU). Flags from settings: `--sbc-quality` from `bt.sbc_quality`, `--ldac-quality`/`--ldac-abr` from `bt.ldac_quality`. With `bt.battery`, also HFP-AG for the headphone battery.
-- Codec choice: discsys watches bluez-alsa's PCMs over D-Bus. When a headset's codec is not the chosen one (`GetCodecs` lists what it supports; asked again 0.5 s after BlueZ adds or removes one of the headset's endpoints, which can come after the PCM when the headset connected first), it calls `PCM1.SelectCodec` and pauses MPD around the switch. bluez-alsa rebuilds the transport, so the PCM goes away and comes back.
-- discsys waits 2 s after a PCM appears before `SelectCodec`, and retries once. Earlier, it cancels BlueZ's AVDTP Open and crashed bluetoothd 5.79.
+- Codec choice: discsys watches bluez-alsa's PCMs over D-Bus. When a headset's codec is not the chosen one (`GetCodecs` lists what it supports; asked again 0.5 s after BlueZ adds or removes one of the headset's endpoints, which can happen after the PCM appears when the headset connected first), it calls `PCM1.SelectCodec` and pauses MPD around the switch. bluez-alsa rebuilds the transport, so the PCM disappears and reappears.
+- discsys waits 2 s after a PCM appears before `SelectCodec`, and retries once. An earlier `SelectCodec` cancels BlueZ's AVDTP Open and crashed bluetoothd 5.79.
 - Headphone buttons: discsys registers with BlueZ as a media player (`Media1.RegisterPlayer`), so no `uinput` is needed.
 
 ### Long lists
 
-- Songs, Recently added and Hi-res read MPD's database file (`mpd/database`: simple plugin, uncompressed, format 2) with `mpddb.c`. With 54,501 songs this takes 0.55 s; the MPD protocol takes about 15 s. Without the file, discui uses `find` in pages of 1000: MPD drops a client whose reply passes 8 MiB.
+- Songs, Recently added and Hi-res read MPD's database file (`mpd/database`: simple plugin, uncompressed, format 2) with `mpddb.c`. With 54,501 songs this takes 0.55 s; the MPD protocol takes about 15 s. Without the file, discui uses `find` in pages of 1000: MPD drops a client whose reply exceeds 8 MiB.
 - Recently added keeps the newest 2,000 songs (a min-heap on `added`). Hi-res filters by `Format`. Shuffle all is a single `add ""`.
 - The Queue and playlist screens read 100-song ranges on demand (`pager.c`: `playlistinfo`/`listplaylistinfo` with a range). Sort loads the whole list in ranges of 1000. Save as playlist is MPD's `save`.
 - Never use MPD's `sort`: it copies every match before it applies the window. Over 54k songs MPD was OOM-killed, and again on each restart while the view stayed open.
@@ -300,8 +303,8 @@ flowchart TD
 All of these need the player running discfw and connected over USB.
 
 - **USB shell:** `scripts/disc-sh 'cmd' ...` runs commands. `scripts/disc-sh --push LOCAL /tmp/FILE` copies a file (about 16 MB/s, SHA-256 checked). Device: `/dev/serial/by-id/usb-discfw_discfw_Serial_discfw-if00` (change it with `DISC_TTY`). Your user needs access to serial ports (often the `dialout` or `uucp` group).
-- **Single files:** `make br-<pkg>-rebuild`, then `scripts/disc-hotpatch usr/bin/mpd usr/sbin/discd ...`. It copies each file from `output/target` into RAM and bind-mounts it over the original. Then restart the daemon (`killall discd discsys discui mpd`; init starts them again). Gone after a reboot.
-- **Whole image in the running system:** `make && scripts/disc-tryimage`. It copies `rootfs.squashfs` into RAM, mounts it, binds its `/bin /sbin /lib /usr /etc /var` over the running ones and restarts the services. Gone after a reboot.
+- **Single files:** `make br-<pkg>-rebuild`, then `scripts/disc-hotpatch usr/bin/mpd usr/sbin/discd ...`. It copies each file from `output/target` into RAM and bind-mounts it over the original. Then restart the daemon (`killall discd discsys discui mpd`; init starts them again). A reboot reverts it.
+- **Whole image in the running system:** `make && scripts/disc-tryimage`. It copies `rootfs.squashfs` into RAM, mounts it, binds its `/bin /sbin /lib /usr /etc /var` over the running ones and restarts the services. A reboot reverts it.
 - **Boot an image once:** `make && scripts/disc-tryboot`. It stores `rootfs.squashfs` in `/usr/data/discfw/boot`, arms a one-time flag and reboots. `/linuxrc` loop-mounts it. The next boot uses the NAND image again.
 - **Write the NAND from discfw:** `make && scripts/disc-update`. A trial boot as above, then `discflash` on the player writes only the `mtd2` blocks that differ. It reads all of them back through `/dev/mtdblock_bbt_ro2` (the kernel's boot path) and, on success, deletes the trial copy. It refuses while `mtd2` is mounted (a NAND boot). Blocks past the image keep old data; squashfs never reads them. `discflash -n FILE` counts the differing blocks and writes nothing; `discflash -b` lists `mtd2`'s bad blocks as the kernel sees them. For the first install, for stock, and when the player does not boot, use `disc-flash`.
 - **Check the flash:** `scripts/disc-verify` reads `mtd2` back and compares every 128 KiB block with the image. `NODROP=1` checks what is already in the page cache.
@@ -324,7 +327,7 @@ Environment: `DISC_RUN_DIR` (sockets, default `/run`), `DISC_DATA_DIR` (settings
 
 `scripts/host-foldertest` tests folder playback end to end. It makes a small music tree, runs a PC MPD (null output) and the headless UI, taps and uses menus, and checks the queue: start track, rejected files, play through folders, end of card, recursive order, shuffle, CUE sheets, the Library Songs, Hi-res and Recently added menus, and the order of a playlist created from a folder. Also needs mpd, mpc, socat and ffmpeg. Run it after any change to folder or library playback.
 
-`scripts/host-outputtest` tests output routing: a PC MPD with null outputs named like the player's (DAC, BT, USB) and `discsys --fake-hw` (`discfw usb attach [hw] | detach`, `discfw bt connect | disconnect`). It checks the priority, pause or resume on a USB or Bluetooth loss, MPD pinned at 100 with hardware volume, the per-device software volume, and an output MPD restored that is gone. Needs mpd, mpc and ffmpeg. Run it after any change to routing or volume.
+`scripts/host-outputtest` tests output routing: a PC MPD with null outputs named like the player's (DAC, BT, USB) and `discsys --fake-hw` (`discfw usb attach [hw] | detach`, `discfw bt connect | disconnect`). It checks the priority, pause or resume on a USB or Bluetooth loss, MPD pinned at 100 with hardware volume, the per-device software volume, and an output that MPD restored but that no longer exists. Needs mpd, mpc and ffmpeg. Run it after any change to routing or volume.
 
 `scripts/host-airplaytest [SHOTDIR]` tests the AirPlay mode with `discsys --fake-hw` and the headless UI: the Wi-Fi check before the mode, the player's volume untouched by the sender's, `!airplay` events, keys with and without remote control, the sleep timer, and the waiting and playing screens (screenshots into SHOTDIR); then the D-Bus path against a stand-in for shairport-sync on a private bus (`DISC_AIRPLAY_DBUS=1` makes `--fake-hw` use D-Bus for AirPlay), including its restart. Needs socat, dbus-daemon, gdbus and python3-gi.
 
@@ -372,7 +375,7 @@ Installed in `/usr/libexec/discfw-test/` (source in `scripts/device/`). Run them
 
 ## Measurements
 
-The skip, boot, memory and stability rows are from 2026-11-25, before the current UI and discsys. They need measuring again.
+The skip, memory and stability rows are from 2026-11-25, before the current UI and discsys. They need to be measured again.
 
 | What | Result |
 |---|---|
@@ -393,10 +396,9 @@ The skip, boot, memory and stability rows are from 2026-11-25, before the curren
 ## Roadmap
 
 - **USB DAC:** native DSD (the gadget's alt setting 2) and DoP.
-- **4.4 mm plug detect:** test with a real plug (ADC channel 2, stock thresholds).
 - **AirPlay receiver:** test with an iPhone, battery current while playing, dropouts with Wi-Fi power save on.
-- **RTP receiver:** run on the player with a real PipeWire PC (only `rtpsend` so far); Wi-Fi arrival gaps with power save on, drift, CPU, battery current. Bit-perfect output by trimming the I2S clock instead of slipping frames.
+- **RTP receiver:** conceal lost packets (each now plays 4.3 ms of silence, a click). Bit-perfect output by trimming the I2S clock instead of slipping frames.
 - **Bluetooth receiver:** test with phones (pairing, volume both ways: BlueZ 5.79 offers the phone volume notifications only to controllers without absolute volume, `avrcp.c` `target_init`), delay reporting, LDAC decoding.
-- **Power:** measure the display-engine stop and the radio idle-off on the player. Calibrate the battery current reading ([STOCK_KERNEL.md](STOCK_KERNEL.md#fuel-gauge-cw2217)).
+- **Power:** measure the radio idle-off on the player.
 - **Ideas the open user space allows:** more MPD plugins.
 - **Mainline kernel:** [MAINLINE.md](MAINLINE.md).

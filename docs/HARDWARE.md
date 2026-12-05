@@ -1,6 +1,6 @@
 # Hardware
 
-Facts about the FiiO Snowsky Disc that matter for discfw. Sources: the stock V2.57 device tree and kernel, reads on a running player, and the [diskOS](https://github.com/b0hemia/diskOS) notes. **Open** marks a point that is not confirmed.
+Facts about the FiiO Snowsky Disc that matter for discfw. Sources: the stock V2.57 device tree and kernel, readings on a running player, and the [diskOS](https://github.com/b0hemia/diskOS) notes. **Open** marks an unconfirmed point.
 
 ## Parts
 
@@ -38,34 +38,34 @@ Facts about the FiiO Snowsky Disc that matter for discfw. Sources: the stock V2.
 Partitions (`mtd0`…`mtd7`) and what discfw writes: [DEVELOPMENT.md](DEVELOPMENT.md#flash-partitions).
 
 - NAND: 2 KiB + 128 B pages, 128 KiB blocks, 2048 blocks, ECC on the chip. FiiO's tables also list a HeYangTek HYF2GQ4U.
-- The stock kernel reads mtd2 through `mtdblock_bbt_ro`, which skips bad blocks. The flasher skips bad blocks the same way, so the image reads back in one piece.
-- diskOS's mask-ROM writer (`disc-flash`) writes 768 blocks (96 MiB) from the start of mtd2. The discfw squashfs is about 20 MiB; the rest is padding. The flasher app writes only the used blocks and skips blocks that already hold the same data. `disc-update` writes only the blocks that differ.
+- The stock kernel reads mtd2 through `mtdblock_bbt_ro`, which skips bad blocks. The flasher skips bad blocks by the same rule, so the kernel finds every image block where it expects it.
+- diskOS's mask-ROM writer (`disc-flash`) writes 768 blocks (96 MiB) from the start of mtd2. The discfw squashfs is about 25 MiB; the rest is padding. The flasher app writes only the used blocks and skips blocks that already hold the same data. `disc-update` writes only the blocks that differ.
 
 ## Boot chain
 
-1. **Mask ROM** in the SoC. If Volume Down is held at power-on and USB is connected, it waits for a USB boot (`a108:eaef`). It checks no signatures.
+1. **Mask ROM** in the SoC. If Volume Down is held at power-on and USB is connected, it waits for a USB boot (`a108:eaef`). It checks no signature.
 2. **FiiO's boot loader** in mtd0. It reads the update state in mtd5 and loads the kernel from mtd1 (or the recovery kernel from mtd3) to `0x80F00000`. It checks no checksum or signature. **Open:** whether a full U-Boot stage runs, or the SPL starts the kernel directly.
 3. **Kernel** with a built-in device tree and this command line: `console=ttyS3,115200n8 quiet mem=128M@0x0 init=/linuxrc flashtype=nand root=/dev/mtdblock_bbt_ro2 rootfstype=squashfs ro`
 4. **`/linuxrc`** from mtd2 (discfw's script), then BusyBox init.
 
-FiiO's update files are signed (ECDSA P-256), so the normal updater does not install a custom image. Their content is encrypted with a fixed key (AES-256-CBC, PBKDF2, password `fo123`). That is how the build unpacks them.
+FiiO's update files are signed (ECDSA P-256), so the normal updater does not install a custom image. Their content is encrypted with a fixed key (AES-256-CBC, PBKDF2, password `fo123`). `scripts/disc-stock-image` and the flasher app's stock restore decrypt them with it.
 
 ## Mask-ROM mode and the power button
 
-- **Enter:** turn the player off, hold Volume Down, plug in USB. The screen stays black. It works whatever is in the flash.
+- **Enter:** turn the player off, hold Volume Down, plug in USB. The screen stays black. It works with any flash content.
 - **Leave:** while USB is connected, Power does nothing. Unplug USB, then hold Power for about 6 seconds (the RTC's long-press reset).
-- Holding Power for about 1 second wakes the board from off (RTC wake). A power-off while Power is still held can start the board again at once. So discfw powers off after the button is released.
+- Holding Power for about 1 s powers the board on (RTC wake). A power-off while Power is still held can restart the board immediately, so discfw powers off only after the button is released.
 - The watchdog counts the RTC clock input: the 32768 Hz crystal when CPM `OPCR` bit 2 is set, otherwise 24 MHz / 512 = 46875 Hz. The stock kernel leaves the bit clear.
-- After a kernel panic, the stock kernel restarts after 10 seconds.
+- After a kernel panic, the stock kernel restarts the board after 10 s.
 
 ## Audio
 
-- Path: AS-DMA channel 3 → I2S3 (BAIC3) → both DACs. ALSA device `hw:0,3`, `S32_LE`, 2 channels. The route `LO3_MUX = LI11` must be set (all routes are unused at boot).
-- The SoC is the I2S master: BCLK = 64 × sample rate, only during a stream. Each DAC makes its own master clock from a 22.5792 MHz crystal with its PLL.
+- Path: AS-DMA channel 3 → I2S3 (BAIC3) → both DACs. ALSA device `hw:0,3`, `S32_LE`, 2 channels. The route `LO3_MUX = LI11` must be set (no route is set at boot).
+- The SoC is the I2S master: BCLK = 64 × sample rate, running only during a stream. Each DAC derives its master clock from a 22.5792 MHz crystal with its own PLL.
 - The two CS43131 are in mono mode: one chip per channel, each driving its A/B outputs as + and −. This gives the 4.4 mm balanced output. The 3.5 mm output is single-ended.
 - Plug detect: 3.5 mm = GPIO PB20 (high while a plug is in); 4.4 mm = the SoC's ADC ([STOCK_KERNEL.md](STOCK_KERNEL.md#adc-jack-and-usb-detection)).
-- Headset (inline remote) buttons on the 3.5 mm jack can't be read: pressing them changes no ADC channel or GPIO pin and raises no interrupt (stock firmware has no support either).
-- S/PDIF (coaxial) out: the SoC's own transmitter on PC14 shares the 3.5 mm jack. It works while the DAC amps are off.
+- Headset (inline remote) buttons on the 3.5 mm jack cannot be read: pressing them changes no ADC channel or GPIO pin and raises no interrupt. Stock does not support them either.
+- S/PDIF (coaxial) out: the SoC's own transmitter on PC14 shares the 3.5 mm jack. It works while the DAC amplifiers are off.
 - DAC GPIOs: PA12 reset, PB05 analog mute, PB08 DAC power, PB09 and PB12 output amplifier enable. The stock driver owns them.
 - PCM from 32 kHz to 384 kHz. The DACs also support DSD; discfw does not use it.
 
@@ -75,7 +75,7 @@ FiiO's update files are signed (ECDSA P-256), so the normal updater does not ins
 - `/dev/fb0` is 360×360, 32 bits per pixel (XRGB8888).
 - Pins: PB18 panel power, PB25 panel reset, PC10 tearing signal (unused), PB19 panel vendor ID (two vendors, same init sequence).
 - Backlight: PWM1 on PC1, levels 0–40.
-- Touch: CST816T, IRQ PC21, reset PC22. The kernel holds touch firmware for two panel vendors and updates the touch chip at boot if needed.
+- Touch: CST816T, IRQ PC21, reset PC22. The kernel contains touch firmware for both panel vendors and updates the touch chip at boot if needed.
 
 ## Buttons and other GPIOs
 
@@ -110,11 +110,11 @@ FiiO's update files are signed (ECDSA P-256), so the normal updater does not ins
 
 ## microSD
 
-- MSC2, 4-bit bus, high speed (about 47 MHz), no UHS. Measured reads: about 5.8 MiB/s on a 1 TB exFAT card. Enough: 384 kHz, 32-bit stereo needs 3 MB/s.
+- MSC2, 4-bit bus, high speed (about 47 MHz), no UHS. Measured reads: about 5.8 MiB/s on a 1 TB exFAT card. That is enough: 384 kHz 32-bit stereo needs 3 MB/s.
 - The stock kernel has FiiO's exFAT driver and vfat. discfw mounts the card read-only.
 
 ## USB
 
-- USB-C with a DWC2 OTG controller. discfw uses it as a USB gadget: a serial port (the root shell), plus the microSD card in USB storage mode. In USB DAC mode, a UAC2 sound card alone.
-- USB host for an external USB DAC in Player mode. The USB-C controller is dual-role: on a sink attach the charger powers the port from the battery (5 V boost, PB27 = 1). Tested with a FiiO KA5 (UAC2): 44.1–768 kHz, 16/24/32-bit ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)).
-- In mask-ROM mode the SoC shows up as `a108:eaef`.
+- USB-C with a DWC2 OTG controller. discfw uses it as a USB gadget: a serial port (the root shell), plus the microSD card in USB storage mode. In USB DAC mode the gadget is only a UAC2 sound card.
+- In Player mode the port is also a USB host for an external USB DAC. The USB-C controller is dual-role: when a sink is attached, the charger powers the port from the battery (5 V boost, PB27 = 1). Tested with a FiiO KA5 (UAC2): 44.1–768 kHz, 16/24/32-bit ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)).
+- In mask-ROM mode the SoC enumerates as `a108:eaef`.
