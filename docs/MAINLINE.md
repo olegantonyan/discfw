@@ -19,9 +19,11 @@ The branch starts from the first discfw version, so it lacks the current UI, dis
 
 1. **Black screen on a cold boot from battery.** Power on without USB: the logo, then a black screen with the backlight on. The system runs, but the UI's main loop does not. The UI recovers within seconds after USB is plugged in. Not diagnosed.
 2. Fixes never checked on the device: power-hold on battery, SD on repeated cold boots, the rescue shell's power key, rescue only after a watchdog reset.
-3. Bad blocks in mtd2 are not mapped (7.4 reads `/dev/mtdblock2` directly). This works only while no bad block is inside the image.
-4. The stock kernel still runs first and sets up the charger, gauge and USB-C chip. To drop it, these chips need 7.4 drivers, and 7.4 must be written to mtd1, which needs a new writer and a tested way back.
+3. Bad blocks in mtd2 are not mapped (7.4 reads `/dev/mtdblock2` directly). This works only while no bad block is inside the image. On the test unit the first bad block is 220 (27.5 MiB), and the current image plus the 7.4 kernel is larger.
+4. The stock kernel still runs first and sets up the charger, gauge and USB-C chip. To drop it, the gauge's battery profile and the USB-C chip need 7.4 support (discd already drives the charger over I2C), and 7.4 must be written to mtd1. The flasher's own writer is the base for that; mask-ROM mode stays the way back.
 5. Not done: long playback and skip stress tests, a suspend policy in user space.
+6. The current user space (discd, discsys, discui) uses the stock kernel's own interfaces: DAC ioctls, button gestures, screen sleep ioctls, the USB-C chip's sysfs files. On 7.4 it needs a second backend for each. Also missing on 7.4: S/PDIF out, USB host audio (external DAC), the RTC (FiiO's driver marks it differently).
+7. The 7.4 device tree leaves the hardware random number generator disabled.
 
 ## Build and resume
 
