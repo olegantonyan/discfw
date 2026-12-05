@@ -26,7 +26,8 @@ int main(void)
 	CHECK(!set_get_bool("ui.index"));
 	CHECK(set_get_enum("audio.filter") == 0);
 	CHECK(set_get("nope") == NULL);
-	CHECK(set_profile_int(false, "dac_off_s") == 0);
+	CHECK(set_profile_int(false, "dac_off_s") == 60);
+	CHECK(set_profile_int(true, "dac_off_s") == 0);
 	CHECK(set_put("power.battery", "saver") == 0);
 	CHECK(set_profile_int(false, "dac_off_s") == 60);
 	CHECK(set_profile_int(false, "wifi_idle_min") == 5);

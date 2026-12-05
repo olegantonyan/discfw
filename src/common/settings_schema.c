@@ -106,7 +106,7 @@ const struct set_def set_defs[] = {
 	E("power.battery", "balanced", PROFILES, "power", "Profile on battery"),
 	E("power.charger", "performance", PROFILES, "power", "Profile on charger"),
 	PROFILE("saver", "10", "20", "10", "5", "10", "60", "0"),
-	PROFILE("balanced", "20", "45", "30", "15", "30", "0", "1"),
+	PROFILE("balanced", "20", "45", "30", "15", "30", "60", "1"),
 	PROFILE("performance", "60", "300", "0", "0", "0", "0", "1"),
 	PROFILE("custom", "30", "60", "60", "30", "0", "0", "1"),
 	I("power.lowbat_warn", "10", 0, 50, 1, "power", "Low battery warning", "%"),
