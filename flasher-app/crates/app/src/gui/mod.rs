@@ -67,6 +67,7 @@ struct Flasher {
     log: Vec<String>,
     started: Instant,
     reporter: Option<Reporter>,
+    fetching: Option<Reporter>,
     shared: Arc<Mutex<Shared>>,
     result: Option<Result<String, (String, bool)>>,
     last_poll: Instant,
@@ -102,6 +103,7 @@ impl Flasher {
             log: Vec::new(),
             started: Instant::now(),
             reporter: None,
+            fetching: None,
             shared: Arc::default(),
             result: None,
             last_poll: Instant::now() - Duration::from_secs(10),
@@ -210,6 +212,45 @@ impl Flasher {
                         });
                     })
                     .detach();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn download_latest(&mut self, cx: &mut Context<Self>) {
+        let shared = self.shared.clone();
+        *shared.lock().unwrap() = Shared::default();
+        let rep = Reporter::new(move |e| shared.lock().unwrap().events.push_back(e));
+        self.fetching = Some(rep.clone());
+        self.busy = true;
+        self.image = None;
+        self.note = None;
+        self.stage = "Looking up the newest discfw image".into();
+        self.progress = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let r = cx
+                .background_executor()
+                .spawn(async move {
+                    let rel = release::latest()?;
+                    let path = release::download(&rel, &rep)?;
+                    Ok::<_, Error>((rel, image::open(&path)?))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.busy = false;
+                this.fetching = None;
+                match r {
+                    Ok((rel, img)) => {
+                        this.set_image(Ok(img));
+                        if this.image.is_some() {
+                            this.note = Some((format!("Newest image: {} release of {}", rel.tag, rel.published), OK));
+                        }
+                    }
+                    Err(Error::Cancelled) => this.note = Some(("Download cancelled".into(), MUTED)),
+                    Err(e) => this.set_image(Err(e)),
                 }
                 cx.notify();
             });
@@ -355,6 +396,18 @@ fn card(id: &'static str, heading: &'static str, text: &'static str) -> gpui::St
         .child(muted(text))
 }
 
+fn progress_bar(p: Option<(u64, u64)>) -> impl IntoElement {
+    let frac = match p {
+        Some((d, t)) if t > 0 => (d as f32 / t as f32).clamp(0.0, 1.0),
+        _ => 0.0,
+    };
+    div().h(px(8.)).w_full().rounded_full().bg(c(PANEL)).child(div().h_full().rounded_full().bg(c(ACCENT)).w(relative(frac)))
+}
+
+fn percent(p: Option<(u64, u64)>) -> Option<u64> {
+    p.and_then(|(d, t)| (d * 100).checked_div(t))
+}
+
 fn steps(lines: &[&str]) -> impl IntoElement {
     div().flex().flex_col().gap_1().children(
         lines.iter().enumerate().map(|(i, l)| {
@@ -444,19 +497,38 @@ impl Flasher {
             return d;
         }
         let heading = if self.action == Action::Install { "Install discfw" } else { "Update discfw" };
+        let fetching = self.fetching.is_some();
         d = d
             .child(title(heading))
-            .child(muted("Choose the discfw image (*.squashfs)"))
+            .child(muted("Download the newest discfw image from GitHub, or choose an image file (*.squashfs)"))
             .child(
                 div()
                     .flex()
                     .gap_2()
-                    .child(button("file", "Choose file…", true, !self.busy).on_click(cx.listener(|this, _, _, cx| {
+                    .child(button("latest", "Download latest", true, !self.busy).on_click(cx.listener(|this, _, _, cx| {
+                        if !this.busy {
+                            this.download_latest(cx)
+                        }
+                    })))
+                    .child(button("file", "Choose file…", false, !self.busy).on_click(cx.listener(|this, _, _, cx| {
                         if !this.busy {
                             this.pick_file(false, cx)
                         }
                     }))),
             );
+        if fetching {
+            let pct = percent(self.progress).map(|p| format!("  {p}%")).unwrap_or_default();
+            d = d.child(
+                div().flex().flex_col().gap_2().child(muted(format!("{}{pct}", self.stage))).child(progress_bar(self.progress)).child(div().flex().child(
+                    button("cancel-download", "Cancel", false, true).on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(r) = &this.fetching {
+                            r.cancel();
+                        }
+                        cx.notify();
+                    })),
+                )),
+            );
+        }
         if let Some(img) = &self.image {
             d = d.child(
                 div()
@@ -475,7 +547,11 @@ impl Flasher {
             d = d.child(colored(n.clone(), *col));
         }
         let ready = self.image.is_some() && !self.busy;
-        d.child(div().flex().gap_2().child(button("back", "Back", false, true).on_click(cx.listener(|this, _, _, cx| this.go(Screen::Home, cx)))).child(
+        d.child(div().flex().gap_2().child(button("back", "Back", false, !fetching).on_click(cx.listener(move |this, _, _, cx| {
+            if !fetching {
+                this.go(Screen::Home, cx)
+            }
+        }))).child(
             button("next", "Next", true, ready).on_click(cx.listener(move |this, _, _, cx| {
                 if ready {
                     this.go(Screen::Connect, cx)
@@ -539,10 +615,6 @@ impl Flasher {
 
     fn run_view(&mut self, cx: &mut Context<Self>) -> gpui::Div {
         let elapsed = self.started.elapsed().as_secs();
-        let frac = match self.progress {
-            Some((d, t)) if t > 0 => (d as f32 / t as f32).clamp(0.0, 1.0),
-            _ => 0.0,
-        };
         let can_cancel = self.reporter.as_ref().is_some_and(|r| r.can_cancel());
         div()
             .flex()
@@ -550,17 +622,10 @@ impl Flasher {
             .gap_3()
             .size_full()
             .child(title(self.stage.clone()))
-            .child(
-                div()
-                    .h(px(8.))
-                    .w_full()
-                    .rounded_full()
-                    .bg(c(PANEL))
-                    .child(div().h_full().rounded_full().bg(c(ACCENT)).w(relative(frac))),
-            )
+            .child(progress_bar(self.progress))
             .child(muted(format!(
                 "{}{}:{:02} elapsed",
-                self.progress.map(|(d, t)| if t > 0 { format!("{}%  ·  ", d * 100 / t) } else { String::new() }).unwrap_or_default(),
+                percent(self.progress).map(|p| format!("{p}%  ·  ")).unwrap_or_default(),
                 elapsed / 60,
                 elapsed % 60
             )))
@@ -687,6 +752,7 @@ pub fn run(initial: Option<PathBuf>) {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions { title: Some(format!("discfw flasher {}", crate::VERSION).into()), ..Default::default() }),
                 app_id: Some("discfw-flasher".into()),
+                icon: ::image::load_from_memory(include_bytes!("../../../../packaging/icon.png")).ok().map(|i| Arc::new(i.into_rgba8())),
                 window_min_size: Some(size(px(520.), px(460.))),
                 ..Default::default()
             },

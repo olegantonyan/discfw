@@ -1,0 +1,48 @@
+Name:       {{ package_name }}
+Version:    {{ version }}
+Release:    1%{?dist}
+Summary:    {{ summary }}
+License:    GPL-3.0-or-later
+URL:        {{ homepage }}
+Source0:    {{ source_folder_name }}.tar.gz
+Vendor:     OmniPackage
+
+BuildRequires: {{ build_dependencies | join: ' ' }}
+Requires:      {{ runtime_dependencies | join: ' ' }}
+
+%global debug_package %{nil}
+%global _build_id_links none
+%{!?_udevrulesdir:%global _udevrulesdir %{_prefix}/lib/udev/rules.d}
+
+%description
+{{ description }}
+
+
+%prep
+%setup -q
+
+
+%build
+export GITHUB_SHA={{ COMMIT }}
+cargo build --release --locked
+
+
+%install
+install -Dm755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
+install -Dm644 udev/70-discfw.rules %{buildroot}%{_udevrulesdir}/70-discfw.rules
+install -Dm644 packaging/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
+install -Dm644 packaging/icon.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+install -Dm644 packaging/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+
+
+%files
+%{_bindir}/%{name}
+%{_udevrulesdir}/70-discfw.rules
+%{_datadir}/applications/%{name}.desktop
+%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+
+
+%changelog
+* Sat Dec 05 2026 {{ maintainer }}
+- First package

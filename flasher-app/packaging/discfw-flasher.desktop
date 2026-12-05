@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=discfw flasher
+Comment=Install, update or remove discfw on the FiiO Snowsky Disc
+Exec=discfw-flasher
+Icon=discfw-flasher
+Terminal=false
+Categories=Utility;System;
+Keywords=FiiO;Snowsky;Disc;firmware;flash;
+StartupWMClass=discfw-flasher

@@ -1,0 +1,44 @@
+name: flasher packages
+
+on:
+  push:
+    branches: [master]
+    paths: ["flasher-app/**", "!flasher-app/**.md", ".github/workflows/flasher-packages.yml"]
+  workflow_dispatch:
+
+jobs:
+  distros:
+    runs-on: ubuntu-24.04
+    outputs:
+      distros: ${{ steps.list.outputs.distros }}
+    defaults:
+      run:
+        working-directory: flasher-app
+    steps:
+      - uses: omnipackage/omnipackage-rs@stable
+      - uses: actions/checkout@v7
+      - id: list
+        run: echo "distros=$(omnipackage info --list-distros . --format json)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: distros
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJson(needs.distros.outputs.distros) }}
+        arch: [x86_64, aarch64]
+        exclude:
+          - { arch: aarch64, distro: arch }
+          - { arch: aarch64, distro: manjaro }
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    concurrency:
+      group: flasher-packages-${{ matrix.arch }}-${{ matrix.distro }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: flasher-app
+    steps:
+      - uses: omnipackage/omnipackage-rs@stable
+      - uses: actions/checkout@v7
+      - run: echo "${{ secrets.OMNIPACKAGE_DOTENV }}" > .env
+      - run: omnipackage release . --build-dir "$RUNNER_TEMP" --repository "${{ matrix.arch == 'aarch64' && 'Linux packages AARCH64 - nightly' || 'Linux packages - nightly' }}" --distros "${{ matrix.distro }}" --version-extractor nightly

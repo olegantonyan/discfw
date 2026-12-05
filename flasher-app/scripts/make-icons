@@ -1,0 +1,24 @@
+#!/bin/sh
+# packaging/icon.svg → icon.png (Linux, window), icon.ico (Windows), icon.icns (macOS). Needs inkscape and Pillow.
+set -eu
+P=$(CDPATH= cd "$(dirname "$0")/../packaging" && pwd)
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+for s in 16 20 24 32 40 48 64 128 256 512 824; do
+    inkscape "$P/icon.svg" -w $s -h $s -o "$T/$s.png" >/dev/null 2>&1
+done
+python3 -I - "$T" "$P" <<'EOF'
+import sys
+from PIL import Image
+t, p = sys.argv[1:]
+png = lambda s: Image.open(f"{t}/{s}.png").convert("RGBA")
+png(256).save(f"{p}/icon.png", optimize=True)
+ico = [png(s) for s in (16, 20, 24, 32, 40, 48, 64, 256)]
+ico[-1].save(f"{p}/icon.ico", sizes=[i.size for i in ico], append_images=ico[:-1])
+# macOS grid: the rounded square is 824 of 1024 px
+mac = Image.new("RGBA", (1024, 1024))
+mac.alpha_composite(png(824), (100, 100))
+icns = [mac.resize((s, s), Image.LANCZOS) for s in (16, 32, 64, 128, 256, 512)]
+mac.save(f"{p}/icon.icns", append_images=icns)
+EOF
+ls -l "$P"/icon.png "$P"/icon.ico "$P"/icon.icns

@@ -1,5 +1,8 @@
 # discfw-flasher
 
+[![OmniPackage repositories badge x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/badge.svg)](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html)
+[![OmniPackage repositories badge aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/badge.svg)](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html)
+
 One program for Linux, macOS and Windows. It installs discfw on the FiiO Snowsky Disc, updates it, or puts the stock
 firmware back. Start it without arguments to get a window. Give it a command to use it in a terminal.
 
@@ -17,7 +20,7 @@ After a full write, unplug USB and hold Power for about 6 seconds.
 All tasks write only the system partition (`mtd2`). The boot loader, the kernels and the recovery system are never
 written. If a write fails, write again in mask-ROM mode.
 
-Ready-made binaries and the discfw image `discfw-DATE-COMMIT.squashfs`: the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly) (built on every push to `master`).
+macOS and Windows binaries and the discfw image `discfw-DATE-COMMIT.squashfs`: the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly) (built on every push to `master`). Linux: [packages](#linux-packages).
 
 ## Commands
 
@@ -31,7 +34,7 @@ discfw-flasher udev --install     Linux: allow USB access without root
 discfw-flasher gui IMAGE          open the window with an image already chosen
 ```
 
-`IMAGE` is a discfw image (`*.squashfs`): `discfw-DATE-COMMIT.squashfs` from the nightly release, or `output/images/rootfs.squashfs` from your own build. Instead of `IMAGE`, `--latest` downloads the newest image from GitHub. Add `--yes` to skip the question before a write.
+`IMAGE` is a discfw image (`*.squashfs`): `discfw-DATE-COMMIT.squashfs` from the nightly release, or `output/images/rootfs.squashfs` from your own build. Instead of `IMAGE`, `--latest` downloads the newest image from GitHub. In the window, Download latest does the same. Add `--yes` to skip the question before a write.
 
 ## How a full write works
 
@@ -53,18 +56,24 @@ On Windows the player needs a discfw image built on 2026-12-02 or later (USB cla
 
 ## USB access
 
-- Linux: the window offers to install `udev/70-discfw.rules`. Or run `discfw-flasher udev --install`.
+- Linux: the package installs `udev/70-discfw.rules`. Without the package, the window offers to install it, or run `discfw-flasher udev --install`.
 - macOS: nothing to install.
 - Windows: the window offers to install Microsoft's WinUSB driver for mask-ROM mode (needs administrator rights).
 
-## Empty window
+## Linux packages
 
-The window needs a GPU with Vulkan or OpenGL. If it opens empty, run `RUST_LOG=info discfw-flasher` in a terminal: it
-lists the GPUs it found and the one it chose. The command line works without a window (`discfw-flasher --help`).
+For Debian, Ubuntu, Fedora, openSUSE, AlmaLinux, Rocky Linux, Mageia, Arch and Manjaro, built on every push to `master` that changes the flasher: [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html). Choose your distribution there and follow the steps. The package adds the udev rule, a menu entry and the icon.
+
+Linux Mint uses Ubuntu's packages: choose the Ubuntu release it is based on (Mint 22: Ubuntu 24.04, Mint 21: Ubuntu 22.04; LMDE 6: Debian 12, LMDE 7: Debian 13).
+
+### Empty window
+
+The window needs a GPU with Vulkan or OpenGL. If it opens empty, run `RUST_LOG=info discfw-flasher` in a terminal: it lists the GPUs it found and the one it chose. 
+The command line works without a window (`discfw-flasher --help`).
 
 ## Build
 
-Needs Rust 1.97 or newer. Ubuntu 24.04 and Linux Mint 22: `sudo apt install cargo-1.97 rustc-1.97`, then `export PATH=/usr/lib/rust-1.97/bin:$PATH`.
+Needs Rust 1.97 or newer.
 
 ```
 cargo build --release                         # target/release/discfw-flasher
@@ -72,7 +81,8 @@ cargo build --release --no-default-features   # command line only, no window
 cargo test                                    # tests
 make -C writer test                           # the writer on a simulated NAND
 make -C writer install                        # rebuild the writer (Buildroot cross compiler)
-scripts/build-linux                           # Linux binary that needs only glibc (container)
+omnipackage build --distros debian_13         # Linux package (.omnipackage/, podman or docker)
+scripts/make-icons                            # packaging/icon.svg → icon.png, .ico, .icns (inkscape, Pillow)
 ```
 
 ## License

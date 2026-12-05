@@ -77,25 +77,29 @@ pub fn fetch(url: &str, name: &str, sha256: &str, rep: &Reporter) -> Result<Path
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
     let tmp = dir.join(format!("{name}.part"));
-    let mut out = File::create(&tmp)?;
-    let mut body = resp.body_mut().with_config().limit(1 << 30).reader();
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; 1 << 16];
-    let mut done = 0u64;
-    loop {
-        rep.check()?;
-        let n = body.read(&mut buf).map_err(|e| Error::Net(format!("{url}: {e}")))?;
-        if n == 0 {
-            break;
+    let got = (|| -> Result<String> {
+        let mut out = File::create(&tmp)?;
+        let mut body = resp.body_mut().with_config().limit(1 << 30).reader();
+        let mut h = Sha256::new();
+        let mut buf = vec![0u8; 1 << 16];
+        let mut done = 0u64;
+        loop {
+            rep.check()?;
+            let n = body.read(&mut buf).map_err(|e| Error::Net(format!("{url}: {e}")))?;
+            if n == 0 {
+                break;
+            }
+            h.update(&buf[..n]);
+            out.write_all(&buf[..n])?;
+            done += n as u64;
+            rep.progress(done, total.max(done));
         }
-        h.update(&buf[..n]);
-        out.write_all(&buf[..n])?;
-        done += n as u64;
-        rep.progress(done, total.max(done));
-    }
-    out.sync_all()?;
-    drop(out);
-    let got = crate::image::hex(&h.finalize());
+        out.sync_all()?;
+        Ok(crate::image::hex(&h.finalize()))
+    })()
+    .inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })?;
     if got != sha256 {
         let _ = fs::remove_file(&tmp);
         return Err(Error::Net(format!("{name}: sha256 {got}, expected {sha256}")));

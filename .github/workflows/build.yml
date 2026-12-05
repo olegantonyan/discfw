@@ -23,27 +23,11 @@ jobs:
       - run: rustup update stable && rustup default stable
       - run: cargo test -p discfw-flasher-core --locked
       - run: make -C writer test
-
-  flasher-linux:
-    strategy:
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        working-directory: flasher-app
-    steps:
-      - uses: actions/checkout@v7
-      - run: scripts/build-linux
-      - run: |
-          arch=$(uname -m)
-          mkdir -p target/pkg
-          cp "target/dist/discfw-flasher-linux-$arch" target/pkg/discfw-flasher
-          tar -C target/pkg -czf "target/dist/discfw-flasher-linux-$arch.tar.gz" discfw-flasher
+      - run: cargo build --release --locked -p discfw-flasher --no-default-features
       - uses: actions/upload-artifact@v7
         with:
-          name: discfw-flasher-linux-${{ runner.arch }}
-          path: flasher-app/target/dist/*.tar.gz
+          name: flasher-check
+          path: flasher-app/target/release/discfw-flasher
 
   flasher-macos:
     runs-on: macos-15
@@ -58,9 +42,10 @@ jobs:
           cargo build --release --locked --target aarch64-apple-darwin
           cargo build --release --locked --target x86_64-apple-darwin
           app=target/dist/discfw-flasher.app/Contents
-          mkdir -p "$app/MacOS"
+          mkdir -p "$app/MacOS" "$app/Resources"
           lipo -create -output "$app/MacOS/discfw-flasher" target/aarch64-apple-darwin/release/discfw-flasher target/x86_64-apple-darwin/release/discfw-flasher
           cp packaging/Info.plist "$app/Info.plist"
+          cp packaging/icon.icns "$app/Resources/icon.icns"
           cd target/dist && ditto -c -k --keepParent discfw-flasher.app discfw-flasher-macos.zip
       - uses: actions/upload-artifact@v7
         with:
@@ -124,7 +109,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [flasher-test, flasher-linux, flasher-macos, flasher-windows, firmware]
+    needs: [flasher-test, flasher-macos, flasher-windows, firmware]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -132,11 +117,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: discfw-*
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: flasher-check
+          path: flasher
       - name: check the image with the flasher
         run: |
-          mkdir flasher
-          tar -C flasher -xzf dist/discfw-flasher-linux-x86_64.tar.gz
+          chmod +x flasher/discfw-flasher
           flasher/discfw-flasher check dist/discfw-*.squashfs
       - name: publish the nightly release
         if: github.ref == 'refs/heads/master'
@@ -151,7 +140,8 @@ jobs:
           Built from ${GITHUB_SHA} on every push to master.
 
           - \`${image}\`: the discfw image.
-          - \`discfw-flasher-*\`: the flasher app for Linux, macOS and Windows.
+          - \`discfw-flasher-*\`: the flasher app for macOS and Windows.
+          - The flasher app for Linux: packages for [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html).
           EOF
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" --notes-file notes.md discfw-flasher-* "$image" sha256sums.txt

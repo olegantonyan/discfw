@@ -51,10 +51,10 @@ You need:
 
 Steps:
 
-1. Download from the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly):
-   - `discfw-flasher` for your system;
-   - the image `discfw-DATE-COMMIT.squashfs`.
-2. Start `discfw-flasher`. Choose **Install discfw** and the image.
+1. Get the flasher and the image:
+   - `discfw-flasher`: Linux packages ([x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html); macOS and Windows from the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly);
+   - the image `discfw-DATE-COMMIT.squashfs` from the nightly release, or just let flasher download the latest image.
+2. Start `discfw-flasher`. Choose **Install discfw** and the image or click download latest.
 3. Put the player into **mask-ROM mode**: turn it off, hold **Volume Down**, plug in the USB cable, release after 3 seconds. The screen stays black.
 4. Writing takes 1–2 minutes. Do not unplug the cable.
 5. When it is done, unplug the cable and hold **Power** for about 6 seconds. The player starts discfw.
@@ -63,7 +63,7 @@ Alternatively, in a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashf
 
 USB access:
 
-- Linux: the flasher offers to install a udev rule. Or run it as root.
+- Linux: the package installs a udev rule. Without the package, the flasher offers to install it, or run it as root.
 - macOS: nothing to install.
 - Windows: the flasher offers to install Microsoft's WinUSB driver. This needs administrator rights.
 
