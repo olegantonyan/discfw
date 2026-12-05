@@ -15,7 +15,7 @@ jobs:
       run:
         working-directory: flasher-app
     steps:
-      - uses: omnipackage/omnipackage-rs@stable
+      - uses: omnipackage/omnipackage-rs@master
       - uses: actions/checkout@v7
       - id: list
         run: echo "distros=$(omnipackage info --list-distros . --format json)" >> "$GITHUB_OUTPUT"
@@ -38,7 +38,7 @@ jobs:
       run:
         working-directory: flasher-app
     steps:
-      - uses: omnipackage/omnipackage-rs@stable
+      - uses: omnipackage/omnipackage-rs@master
       - uses: actions/checkout@v7
       - run: echo "${{ secrets.OMNIPACKAGE_DOTENV }}" > .env
       - run: omnipackage release . --build-dir "$RUNNER_TEMP" --repository "${{ matrix.arch == 'aarch64' && 'Linux packages AARCH64 - nightly' || 'Linux packages - nightly' }}" --distros "${{ matrix.distro }}" --version-extractor nightly
