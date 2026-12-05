@@ -91,9 +91,6 @@ pacman: &pacman
     pkgbuild_template: ".omnipackage/PKGBUILD.liquid"
 
 builds:
-  - { distro: "opensuse_15.3", <<: *opensuse }
-  - { distro: "opensuse_15.4", <<: *opensuse }
-  - { distro: "opensuse_15.5", <<: *opensuse }
   - { distro: "opensuse_15.6", <<: *opensuse }
   - { distro: "opensuse_16.0", <<: *opensuse }
   - { distro: "opensuse_16.1", <<: *opensuse }
@@ -101,24 +98,16 @@ builds:
   - { distro: "debian_11", <<: *deb }
   - { distro: "debian_12", <<: *deb }
   - { distro: "debian_13", <<: *deb }
-  - { distro: "debian_testing", <<: *deb }
-  - { distro: "debian_unstable", <<: *deb }
-  - { distro: "ubuntu_20.04", <<: *deb }
-  - { distro: "ubuntu_22.04", <<: *deb }
   - { distro: "ubuntu_24.04", <<: *deb }
   - { distro: "ubuntu_25.04", <<: *deb }
   - { distro: "ubuntu_25.10", <<: *deb }
   - { distro: "ubuntu_26.04", <<: *deb }
   - { distro: "ubuntu_26.10", <<: *deb }
-  - { distro: "fedora_38", <<: *fedora }
-  - { distro: "fedora_39", <<: *fedora }
-  - { distro: "fedora_40", <<: *fedora }
   - { distro: "fedora_41", <<: *fedora }
   - { distro: "fedora_42", <<: *fedora }
   - { distro: "fedora_43", <<: *fedora }
   - { distro: "fedora_44", <<: *fedora }
   - { distro: "fedora_45", <<: *fedora }
-  - { distro: "fedora_rawhide", <<: *fedora }
   - { distro: "almalinux_8", <<: *el }
   - { distro: "almalinux_9", <<: *el }
   - { distro: "almalinux_10", <<: *el }
@@ -127,7 +116,6 @@ builds:
   - { distro: "rockylinux_10", <<: *el }
   - { distro: "mageia_9", <<: *mageia }
   - { distro: "mageia_10", <<: *mageia }
-  - { distro: "mageia_cauldron", <<: *mageia }
   - { distro: "arch", <<: *pacman }
   - { distro: "manjaro", <<: *pacman }
 
