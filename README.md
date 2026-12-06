@@ -19,7 +19,8 @@ Primary features:
 - External USB DAC on the USB-C port: when you connect it, the sound moves to it. It uses its own volume control and its own EQ preset.
 - Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) on the network can control the player.
 - mDNS: find the player on the network by its name.
-- Battery indicator, a charge limit that you can change and skip 1 time, power-off at low battery, sleep timer, and settings for each button.
+- Battery indicator, a charge limit that you can change and skip 1 time, power-off at low battery, and a sleep timer.
+- Button settings: set the action of each button for a push, a push 2 times and a hold. A button can have different actions when the screen is on and when it is off or locked.
 
 | | | |
 |:---:|:---:|:---:|
