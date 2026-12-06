@@ -1,60 +1,88 @@
-# Using discfw
+# How to use discfw
 
-The UI, buttons, settings, network, Bluetooth and command-line tools. "On the player" commands run in the player's shell (`scripts/disc-sh` over USB, or SSH). `scripts/...` commands run on the PC, in this repository, with the player connected over USB.
+This page shows how to use the UI, the buttons, the settings, the network, Bluetooth and the command-line tools. The "On the player" commands run in the shell of the player: `scripts/disc-sh` over USB, or SSH. The `scripts/...` commands run on the PC, in this repository. For these commands, the player must have a USB connection to the PC.
 
 ## UI
 
 - **Screens:** Home, Folders, Now playing, Queue, Playlists, Library, Settings.
-- **Back:** swipe right from the left edge. Works on every screen except the lock screen, including menus and dialogs. A bulge at the edge shows the swipe progress.
-- **Shade:** pull down from the top edge. It shows the current song (tap it to open Now playing), player controls, volume, brightness, Wi-Fi and Bluetooth toggles, Home and Settings. Hold the Wi-Fi or Bluetooth toggle to open its settings.
-- **Lock screen:** shows when the screen wakes (`lock.*` settings). Swipe up to unlock.
-- **Long names** scroll automatically (`ui.marquee`: all, only the playing item, off). Hold a row and drag sideways to scroll its name by hand.
-- **Playing song:** tap it in any list (Folders, Library, Queue, playlists) to open Now playing. Playback continues from the current position; a paused song resumes.
-- **Now playing:** hold the cover and turn it to seek (one turn = 1 minute). Cover style (`ui.cover_mode`): none, static, rotating or vinyl. ≡ opens the menu.
-- **Cover and lyrics:** tap the cover to show it full screen. If the song has [lyrics](#lyrics), swipe left to show them (or tap the dots); the view opens on the last page shown. Synced lyrics scroll with playback; drag to read ahead (scrolling resumes after 4 s), hold a line to seek to it. Tap or swipe back to close. "Lyrics" in the ≡ menu opens the lyrics page directly; "Song info" shows the lyrics source.
-- **Screen rotation:** `ui.rotation` turns the picture and touch by 0°, 90°, 180° or 270°, like stock. The boot logo and the buttons do not turn.
-- **Accent color:** `ui.accent` (teal, cyan, blue, purple, pink, red, orange, amber, green). Changing it or `ui.font` restarts the UI.
-- If the UI crashes twice in 10 s, it starts in safe mode.
+- **Back:** swipe right from the left edge. This works on all screens, menus and dialogs, but not on the lock screen. A bulge at the edge shows the progress of the swipe.
+- **Shade:** swipe down from the top edge.
+  - The shade shows the current song, the player controls, the volume, the brightness, the Wi-Fi and Bluetooth toggles, Home and Settings.
+  - Tap the current song to open Now playing.
+  - Hold the Wi-Fi or Bluetooth toggle to open its settings.
+- **Lock screen:** it shows when the screen comes on. The `lock.*` settings control it. Swipe up to unlock.
+- **Long names:** they scroll automatically. `ui.marquee` sets which names scroll: all, only the song that plays, or off. To scroll a name manually, hold its row and drag sideways.
+- **Current song:** tap it in a list to open Now playing. This works in Folders, Library, Queue and playlists. Playback continues from the current position. If the song is paused, it continues.
+- **Now playing:** to seek, hold the cover and turn it. 1 full turn = 1 minute. `ui.cover_mode` sets the cover style: none, static, rotating or vinyl. Tap ≡ to open the menu.
+- **Cover and lyrics:**
+  - Tap the cover to show it full screen.
+  - If the song has [lyrics](#lyrics), swipe left or tap the dots to show them. The view opens on the page that you saw last.
+  - Synced lyrics scroll with playback. Drag them to read ahead. The automatic scroll starts again after 4 s.
+  - Hold a line to seek to it.
+  - To close the view, tap or swipe back.
+  - "Lyrics" in the ≡ menu opens the lyrics page directly. "Song info" shows the source of the lyrics.
+- **Screen rotation:** `ui.rotation` turns the picture and the touch input by 0°, 90°, 180° or 270°, as the stock firmware does. The boot logo and the buttons do not turn.
+- **Accent color:** `ui.accent` sets the accent color: teal, cyan, blue, purple, pink, red, orange, amber or green. A change of `ui.accent` or `ui.font` restarts the UI.
+- If the UI crashes 2 times in 10 s, it starts in safe mode.
 
 ### Folders
 
-- A letter strip on the side scrolls the list by first letter. Each folder remembers its scroll position.
-- Hold a row for its menu: play, shuffle (starts at a random song), add to queue, create playlist, add to playlist.
-- Folders not yet in the library play immediately and are scanned in the background.
-- `play.recursive`: subfolders play after the folder's own songs, in screen order.
-- `play.through_folders` (on by default): with the Sequential or "Sequential, no loop" order, the next folder is queued while the last song of a folder plays. The played folder leaves the queue. At the end of the card, Sequential starts again from the first folder; "Sequential, no loop" stops.
+- The letter strip on the side scrolls the list to a first letter. Each folder keeps its scroll position.
+- Hold a row to open its menu: play, shuffle, add to queue, create playlist, add to playlist. Shuffle starts at a random song.
+- A folder that is not yet in the library plays immediately. The player adds it to the library in the background.
+- `play.recursive`: the subfolders play after the songs of the folder, in the same sequence as on the screen.
+- `play.through_folders` is on by default. It works with the play orders Sequential and "Sequential, no loop":
+  - While the last song of a folder plays, the player adds the folder after it to the queue.
+  - The player removes the folder that played from the queue.
+  - At the end of the microSD card, Sequential starts again from the first folder. "Sequential, no loop" stops.
 
 ### Library
 
-- Sections: Search, Artists (tag from `lib.artist_tag`), Albums, Songs (all, by title), Genres, Composers, Years, Recently added, Hi-res (above 48 kHz, or 24/32-bit). Scan for changes shows the song count or the scan progress.
-- An album = album name + album artist (or artist, if there is no album artist).
-- Search looks in artist, album and title. It ignores case for Latin letters only.
-- Recently added uses MPD's "added" time, so after a full scan or reset it is in scan order.
-- Hold a row, or tap the title, for its menu: play, shuffle, add to queue, add to playlist, open folder. Hold Songs, Recently added or Hi-res to act on all their songs.
+- The sections are:
+  - Search.
+  - Artists. `lib.artist_tag` sets the tag.
+  - Albums.
+  - Songs: all songs, by title.
+  - Genres, Composers and Years.
+  - Recently added.
+  - Hi-res: songs above 48 kHz, or with 24-bit or 32-bit samples.
+- The "Scan for changes" row shows the song count or the progress of the scan.
+- An album is the album name plus the album artist. If there is no album artist, the player uses the artist.
+- Search looks in the artist, album and title. It ignores the letter case only for Latin letters.
+- Recently added uses the "added" time of MPD. After a full scan or a reset, it shows the songs in the sequence of the scan.
+- To open the menu of a row, hold the row. To open the menu of the list, tap the title. The menus have: play, shuffle, add to queue, add to playlist, open folder.
+- Hold Songs, Recently added or Hi-res to open a menu for all of their songs.
 
 ### Queue and playlists
 
-- Playlists are MPD stored playlists, each with its own play order.
-- The queue holds up to 65,536 songs.
-- The Queue and playlists load 100 songs at a time while you scroll, so even a whole-library queue opens immediately. Album or folder headers (`pl.group`) show for lists up to 2,000 songs. Sort works up to 5,000.
-- A playlist created from a folder (Create playlist, or Add to playlist → New playlist) keeps the folder order, or with `lib.playlist_sort` = Tags is sorted by folder, disc and track number (up to 5,000 songs). Playlists from the Library are always in album, disc and track order.
+- The playlists are MPD stored playlists. Each playlist has its own play order.
+- The queue holds a maximum of 65,536 songs.
+- The Queue and the playlists load 100 songs at a time while you scroll. A queue with the full library also opens immediately.
+- Album or folder headers (`pl.group`) show only for lists of 2,000 songs or fewer. Sort works for a maximum of 5,000 songs.
+- Create playlist, or Add to playlist → New playlist, makes a playlist from a folder:
+  - By default, the playlist keeps the sequence of the folder.
+  - If `lib.playlist_sort` is Tags, the player sorts it by folder, disc and track number. This works for a maximum of 5,000 songs.
+- Playlists from the Library are always in the sequence of album, disc and track.
 
 ## Buttons
 
-Defaults:
+The default actions:
 
-| Button | Press | Double press | Hold |
+| Button | Push | Push 2 times | Hold |
 |---|---|---|---|
-| Play | play / pause | next track | previous track |
-| Volume + | volume up | next track | volume up, repeating |
-| Volume − | volume down | previous track | volume down, repeating |
-| Power | screen off / on | — | power off (after release) |
+| Play | play or pause | next track | previous track |
+| Volume + | volume up | next track | volume up, repeats |
+| Volume − | volume down | previous track | volume down, repeats |
+| Power | screen off or on | None | power off, after you release it |
 
-Each button, press type and screen state is a setting: `keys.<play|volup|voldown|power>.<short|double|long>.<on|off>` (`on` = screen on). Power has no `long` setting: holding it for `keys.power_long_ms` (1.5–4 s) always powers off. Timing: `keys.double_ms`, `keys.long_ms`, `keys.repeat_ms`. On the player, `discfw list keys.` lists them.
+- Each button, push type and screen state has its own setting: `keys.<play|volup|voldown|power>.<short|double|long>.<on|off>`. In the key, `on` means that the screen is on.
+- Power has no `long` setting. If you hold Power for `keys.power_long_ms` (1.5–4 s), the player always powers off.
+- The time settings are `keys.double_ms`, `keys.long_ms` and `keys.repeat_ms`.
+- On the player, `discfw list keys.` shows these settings.
 
 ## Settings
 
-Settings are stored in `/usr/data/discfw/settings` (`key=value`, only values that differ from the default). Full list with ranges and choices: [`src/common/settings_schema.c`](../src/common/settings_schema.c). Changes apply immediately.
+The player keeps the settings in `/usr/data/discfw/settings`. The file has `key=value` lines, only for values that are different from the default. For the full list with ranges and choices, refer to [`src/common/settings_schema.c`](../src/common/settings_schema.c). Changes take effect immediately.
 
 On the player:
 
@@ -66,84 +94,158 @@ discfw reset KEY
 discfw cfg KEY            # read the file directly, without the daemon
 ```
 
-Settings → About: the build time and git commit (also in `/etc/discfw-release` and `/etc/os-release`), the source link (tap for a QR code), the license, the kernel, host name, IP, Wi-Fi MAC and Bluetooth address, uptime, free memory and storage, the FiiO parts discfw uses with their licenses, and every open-source package in the image with its version and license.
+Settings → About shows:
+
+- The build time and the git commit. `/etc/discfw-release` and `/etc/os-release` also have them.
+- The source link. Tap it to show a QR code.
+- The license.
+- The kernel, the host name, the IP address, the Wi-Fi MAC address and the Bluetooth address.
+- The uptime, the free memory and the storage.
+- The FiiO parts that discfw uses, with their licenses.
+- All open-source packages in the image, with their versions and licenses.
 
 ## Music and library
 
-- Put music on a microSD card (exFAT or FAT32), with a card reader or in [USB storage mode](#modes). The player mounts it read-only at `/media/sd`.
-- Formats: see [README](../README.md#status). PCM from 32 kHz to 384 kHz; other rates are resampled to 44.1 kHz. M3U files on the card are not shown.
-- The library is MPD's database in `/usr/data/discfw/mpd/`. `lib.scan` sets when it scans: when the card changes (default), on every mount, or only manually. Scans run at low priority and never while the card is removed.
-- On the player: `discfw library scan` (new and changed files), `discfw library rescan` (everything), `discfw library reset` (delete the database).
-- After an update that adds tags (`metadata_to_use` in `mpd-run`), MPD rebuilds the database once.
-- The queue, position and current folder are kept across power-off.
+- Put music on a microSD card with exFAT or FAT32. Use a card reader, or [USB storage mode](#modes).
+- The player mounts the microSD card read-only at `/media/sd`.
+- For the formats, refer to [README](../README.md#status).
+- The player plays PCM from 32 kHz to 384 kHz. MPD resamples other rates to 44.1 kHz.
+- The player does not show M3U files on the microSD card.
+- The library is the MPD database in `/usr/data/discfw/mpd/`.
+- `lib.scan` sets when MPD scans: when the microSD card changes (default), at each mount, or only manually.
+- Scans run at low priority. No scan runs while the microSD card is out of the player.
+- On the player:
+  - `discfw library scan` scans new and changed files.
+  - `discfw library rescan` scans all files.
+  - `discfw library reset` deletes the database.
+- Some updates add tags to `metadata_to_use` in `mpd-run`. After such an update, MPD builds the database again, once.
+- The player keeps the queue, the position and the current folder when it powers off.
 
 ### CUE sheets
 
-- Sources: a `.cue` file, or a sheet embedded in a music file of 10 minutes or longer. Its tracks replace the image file in Folders and the Library.
-- Sheets that are not UTF-8 are read with `lib.cue_charset` ("Auto" picks Western or Cyrillic).
-- Common sheet errors are handled: wrong extension or letter case in FILE (`x.wav` for `x.flac`), renamed files, Windows paths, quotes in titles, "gaps appended" sheets.
-- Embedded sheets in files that were already in the library show after one `discfw library rescan`.
+- A CUE sheet can be a `.cue` file. It can also be a sheet in a music file of 10 minutes or longer.
+- The tracks of the sheet replace the image file in Folders and in the Library.
+- The player reads sheets that are not UTF-8 with the character set in `lib.cue_charset`. "Auto" selects Western or Cyrillic.
+- The player reads sheets with these common errors:
+  - An incorrect extension or letter case in FILE (`x.wav` for `x.flac`).
+  - Renamed files.
+  - Windows paths.
+  - Quotes in titles.
+  - "Gaps appended" sheets.
+- If a file was already in the library, its embedded sheet shows after you run `discfw library rescan` once.
 
 ### Lyrics
 
-Lyrics are read from the card only (no internet). Synced lyrics take priority over plain text; within each kind, a file next to the song takes priority over tags.
+The player reads lyrics only from the microSD card. It does not use the internet. Synced lyrics have priority over plain text. In each of the 2 kinds, a lyrics file next to the song has priority over tags.
 
-- **Files:** `.lrc`, `.txt`, `.rtf`, `.htm`. Named like the song file (`01 - Song.lrc`) or after the title (`Song.txt`, `03. Song.rtf`, `Artist - Song.lrc`, `Song - Album.txt`), in the song's folder, in a `Lyrics`, `Text`, `LRC` or `Тексты` subfolder (also one level deeper, e.g. `Scans/Lyrics`), or in a parallel tree (`Album/Sound/CD1/03-Song.mp3` ↔ `Album/Text/CD1/03-Song.rtf`; `Songs/trck0107.mp3` ↔ `Text/Book0107.rtf`). Also `<card>/Lyrics/Artist - Song.lrc` and `<card>/Lyrics/Artist/Song.lrc`.
-- **Album documents:** a file with all songs (`Lyrics.txt`, `BAND LYRICS - Album.txt`, `Тексты.txt`, `lyrics.htm`, or a file named like the album) is cut at the song's heading (`3. Song` or the title on its own line).
-- **Tags:** ID3v2.2–2.4 (`USLT`, synced `SYLT`, `TXXX` LYRICS/UNSYNCEDLYRICS), Vorbis comments in FLAC, Ogg, Opus (`LYRICS`, `UNSYNCEDLYRICS`), MP4 `©lyr`, APEv2 `Lyrics`, Lyrics3, WMA `WM/Lyrics`, Matroska `LYRICS`, ID3 in WAV and AIFF. CUE images: per-track `CUE_TRACKnn_LYRICS`, or the image's own synced lyrics cut to the track.
-- **LRC:** `[mm:ss.xx]` stamps (several per line, `[offset:]`, word stamps), lines with the same stamp shown together (translations). Credits and "pure music" placeholders are dropped.
-- **Encodings:** UTF-8/16/32 with or without BOM, and legacy code pages detected from the text: Windows Cyrillic, KOI8-R/U, DOS 866, ISO-8859-5, Western (Windows, DOS 850), Central European, Greek, Turkish, Baltic, Shift-JIS/EUC-JP, GBK/GB18030, Big5, Korean. RTF and HTML files use their declared code pages. If a file shows garbled text, set `lyrics.charset` (Settings → Library → Lyrics encoding); it also offers Mac, DOS 437, Hebrew and Arabic.
-- Chinese, Japanese and Korean use the Droid Sans Fallback font; Arabic and Hebrew are shaped and shown right to left.
+- **Files:** `.lrc`, `.txt`, `.rtf` and `.htm` files.
+  - The file has the name of the song file (`01 - Song.lrc`), or the title (`Song.txt`, `03. Song.rtf`, `Artist - Song.lrc`, `Song - Album.txt`).
+  - The file is in the folder of the song, or in a `Lyrics`, `Text`, `LRC` or `Тексты` subfolder of it. 1 more folder level also works, for example `Scans/Lyrics`.
+  - The file can also be in a parallel tree: `Album/Sound/CD1/03-Song.mp3` ↔ `Album/Text/CD1/03-Song.rtf`, or `Songs/trck0107.mp3` ↔ `Text/Book0107.rtf`.
+  - The file can also be `<card>/Lyrics/Artist - Song.lrc` or `<card>/Lyrics/Artist/Song.lrc`.
+- **Album documents:** a file with the lyrics of all songs. Examples: `Lyrics.txt`, `BAND LYRICS - Album.txt`, `Тексты.txt`, `lyrics.htm`, or a file with the name of the album. The player cuts the file at the heading of the song: `3. Song`, or the title on its own line.
+- **Tags:**
+  - ID3v2.2–2.4: `USLT`, synced `SYLT`, and `TXXX` LYRICS or UNSYNCEDLYRICS.
+  - Vorbis comments in FLAC, Ogg and Opus: `LYRICS`, `UNSYNCEDLYRICS`.
+  - MP4 `©lyr`, APEv2 `Lyrics`, Lyrics3, WMA `WM/Lyrics`, Matroska `LYRICS`.
+  - ID3 in WAV and AIFF.
+  - CUE images: `CUE_TRACKnn_LYRICS` for each track, or the synced lyrics of the image, cut to the track.
+- **LRC:**
+  - The player reads `[mm:ss.xx]` stamps. A line can have more than 1 stamp. The player also reads `[offset:]` and word stamps.
+  - Lines with the same stamp show together, for example translations.
+  - The player does not show credits and "pure music" placeholders.
+- **Encodings:**
+  - UTF-8, UTF-16 and UTF-32, with or without BOM.
+  - Legacy code pages. The player finds the code page from the text:
+    - Windows Cyrillic, KOI8-R, KOI8-U, DOS 866, ISO-8859-5.
+    - Western (Windows, DOS 850), Central European, Greek, Turkish, Baltic.
+    - Shift-JIS, EUC-JP, GBK, GB18030, Big5, Korean.
+  - RTF and HTML files use the code pages that they declare.
+  - If a file shows incorrect characters, set `lyrics.charset` (Settings → Library → Lyrics encoding). This setting also has Mac, DOS 437, Hebrew and Arabic.
+- Chinese, Japanese and Korean text uses the Droid Sans Fallback font. The player shapes Arabic and Hebrew text and shows it from right to left.
 
 ## Wi-Fi
 
-- On the player: Settings → Wi-Fi → Networks. Scan, connect (a keyboard opens for the password), change the password, forget, hidden networks, status. The password itself is never stored, only the WPA key derived from it.
-- The status page shows the IP address and the host name `snowsky-disk-XXXX` (XXXX = the last 4 hex digits of the Wi-Fi MAC address).
-- mDNS announces `snowsky-disk-XXXX.local` with SSH, SFTP and MPD services, and `_discfw._tcp` with TXT `model` and `version` (the build time). `avahi-browse -rt _discfw._tcp` lists every player on the network.
-- NTP sets the clock after each DHCP lease (`time.ntp`, on by default).
-- From the PC over USB: `scripts/disc-wifi add "SSID"` (asks for the password), `scripts/disc-wifi remove SSID | list | status | on | off`.
+- On the player, go to Settings → Wi-Fi → Networks.
+  - You can scan, connect, change the password, forget a network, use hidden networks and see the status.
+  - When you connect, a keyboard opens for the password.
+  - The player does not keep the password. It keeps only the WPA key that it calculates from the password.
+- The status page shows the IP address and the host name `snowsky-disk-XXXX`. XXXX is the last 4 hex digits of the Wi-Fi MAC address.
+- mDNS announces `snowsky-disk-XXXX.local` with the SSH, SFTP and MPD services. It also announces `_discfw._tcp` with the TXT records `model` and `version`. `version` is the build time.
+- `avahi-browse -rt _discfw._tcp` lists all players on the network.
+- NTP sets the clock after each DHCP lease. `time.ntp` controls this. It is on by default.
+- From the PC over USB:
+  - `scripts/disc-wifi add "SSID"` adds a network. It asks for the password.
+  - `scripts/disc-wifi remove SSID | list | status | on | off`.
 - On the player: `discfw wifi status | scan | list | connect ssid=S [pass=P] [hidden=1] | forget ssid=S`.
 
 ## SSH and SFTP
 
-- `ssh -4 root@snowsky-disk-XXXX.local`. The player has no IPv6, so use `-4` (or `AddressFamily inet`).
-- Password: Settings → Wi-Fi → SSH password (`net.ssh_password`) allows root password logins. Empty (default) means keys only. Like the MPD password, it is stored as plain text in `settings`. The USB shell never asks for it.
-- Keys, three ways:
-  - `ssh-copy-id -o AddressFamily=inet root@snowsky-disk-XXXX.local`, once the SSH password is set.
-  - Put the public key file (e.g. `id_ed25519.pub`) into a folder `SSH` on the card. When the card mounts, the player adds every new key from there. Keys are only added: to revoke one, remove its file from the card and its line from `/usr/data/discfw/ssh/root/authorized_keys`.
-  - `scripts/disc-ssh-key [PUBKEY]` over USB (default: `~/.ssh/id_ed25519.pub`, `id_ecdsa.pub` or `id_rsa.pub`).
-- SFTP starts in `/root`, with links to the card (`sd`) and to the settings and state (`discfw`). KDE Dolphin shows the player under Network with kio-zeroconf (openSUSE package `kdnssd`).
+- Connect with `ssh -4 root@snowsky-disk-XXXX.local`. Because the player has no IPv6, use `-4` or `AddressFamily inet`.
+- **Password:**
+  - Settings → Wi-Fi → SSH password (`net.ssh_password`) lets root log in with a password.
+  - If it is empty (the default), only keys can log in.
+  - The player keeps it as plain text in `settings`, as it does the MPD password.
+  - The USB shell does not ask for it.
+- **Keys:** there are 3 ways to add a key:
+  - After you set the SSH password, run `ssh-copy-id -o AddressFamily=inet root@snowsky-disk-XXXX.local`.
+  - Put the public key file, for example `id_ed25519.pub`, into the folder `SSH` on the microSD card. When the player mounts the microSD card, it adds all new keys from that folder. The player does not remove keys. To remove a key, delete its file from the microSD card. Then delete its line from `/usr/data/discfw/ssh/root/authorized_keys`.
+  - On the PC, run `scripts/disc-ssh-key [PUBKEY]` over USB. The default key is `~/.ssh/id_ed25519.pub`, `id_ecdsa.pub` or `id_rsa.pub`.
+- SFTP starts in `/root`. There are links to the microSD card (`sd`) and to the settings and state (`discfw`).
+- With kio-zeroconf, KDE Dolphin shows the player under Network. On openSUSE, the package is `kdnssd`.
 - `net.ssh` turns the SSH server on or off.
 
 ## MPD
 
-- MPD listens on TCP port 6600 (`net.mpd`, optional password `net.mpd_password`) and on `/run/mpd.sock`. Any MPD client can control the player.
-- The volume is MPD's volume, so every client controls it. `audio.dac_range` (dB) and `audio.vol_max` map it to the DAC. The volume is kept per output, per Bluetooth device and per USB DAC. With Bluetooth absolute volume or a USB DAC's own volume control, MPD's volume stays at 100 % (see [Bluetooth headphones](#bluetooth-headphones), [External USB DAC](#external-usb-dac)).
+- MPD listens on TCP port 6600 and on `/run/mpd.sock`. `net.mpd` controls the TCP port. `net.mpd_password` sets an optional password.
+- Any MPD client can control the player.
+- The volume is the MPD volume, and all clients control it. `audio.dac_range` (dB) and `audio.vol_max` map it to the DAC.
+- The player keeps a separate volume for each output, each set of Bluetooth headphones and each external USB DAC.
+- With Bluetooth absolute volume, or with the volume control of an external USB DAC, the MPD volume stays at 100 %. Refer to [Bluetooth headphones](#bluetooth-headphones) and [External USB DAC](#external-usb-dac).
 - On the player: `mpc -h /run/mpd.sock status`.
 
 ## Bluetooth headphones
 
-- On the player: Settings → Bluetooth → Devices. Search, pair, connect, disconnect, forget. Pairing also marks the device trusted and connects it.
-- Pairing works only within 35 s after you start it on the player.
-- When headphones connect, MPD switches to them (not while a [USB DAC](#external-usb-dac) is connected). When they disconnect, playback pauses, so no sound comes from the jack unexpectedly (`audio.pause_bt_loss`; off: playback continues on the DAC).
-- `bt.autoreconnect` (on by default): at Bluetooth start the player connects the first paired headphones that are on, BlueZ reconnects after a lost link, and discsys reconnects after a bluetoothd restart. Off: the player never connects by itself, but headphones can still connect to it. Changing it restarts bluetoothd, which disconnects the headphones.
-- Headphone battery: in the status bar, on the lock screen and in the device list, with a warning at 20 %. Headphones send it over the hands-free link (HFP), so `bt.battery` (on by default) also opens an HFP link (no call audio). Turn it off to use A2DP only.
-- Headphone buttons (AVRCP): play, pause, next and previous track.
-- **Absolute volume** (`bt.abs_volume`, off by default): the volume goes to the headphones' own amplifier over AVRCP (0–127) instead of scaling the audio, and the headphones' volume buttons move the player's volume. It starts about 3 s after connecting, once the headphones report their volume. Turning it on can make the sound louder at the same percentage (software attenuation is removed), so lower the volume first. MPD's Bluetooth volume then stays at 100 %, so other MPD clients show 100; a volume they set still reaches the headphones. Headphones without absolute volume use software volume ("no absolute volume" toast). Turning the setting off sets the headphones to full volume and switches back to software volume. Devices → Details shows the state; on the player: `discfw bt absvol`.
+- On the player, go to Settings → Bluetooth → Devices. You can search, pair, connect, disconnect and forget.
+- When you pair headphones, the player also marks them as trusted and connects them.
+- The pair operation works only for 35 s after you start it on the player.
+- When Bluetooth headphones connect, MPD switches to them. This does not occur while an [external USB DAC](#external-usb-dac) is connected.
+- When the Bluetooth headphones disconnect, playback pauses. This prevents unexpected sound from the jack. `audio.pause_bt_loss` controls this. If it is off, playback continues on the internal DAC.
+- `bt.autoreconnect` is on by default. When it is on:
+  - When Bluetooth starts, the player connects the first paired headphones that are on.
+  - After a lost link, BlueZ connects the headphones again.
+  - After a restart of bluetoothd, discsys connects the headphones again.
+- When `bt.autoreconnect` is off, the player does not connect by itself. Headphones can still connect to the player.
+- A change of `bt.autoreconnect` restarts bluetoothd. This disconnects the headphones.
+- **Headphone battery:** the status bar, the lock screen and the device list show it. A warning shows at 20 %.
+  - Headphones send the battery level over the hands-free link (HFP). For this, `bt.battery` also opens an HFP link, with no call audio.
+  - `bt.battery` is on by default. To use only A2DP, turn it off.
+- **Headphone buttons (AVRCP):** play, pause, next track and previous track.
+- **Absolute volume** (`bt.abs_volume`) is off by default.
+  - The player sends the volume to the amplifier of the headphones over AVRCP (0–127). It does not scale the audio.
+  - The volume buttons of the headphones change the volume of the player.
+  - It starts approximately 3 s after the headphones connect, when they send their volume.
+  - When you turn it on, the sound can be louder at the same percentage, because the software attenuation stops. Before you turn it on, decrease the volume.
+  - The MPD volume for Bluetooth then stays at 100 %, and other MPD clients show 100. A volume that they set still goes to the headphones.
+  - Headphones without absolute volume use software volume. The toast shows "no absolute volume".
+  - When you turn the setting off, the player sets the headphones to full volume. Then it uses software volume again.
+  - Devices → Details shows the state. On the player, use `discfw bt absvol`.
 
 ### Codecs
 
-Default is "Best available": aptX HD, then aptX, then AAC, then SBC (never LDAC or Opus). To pick another, hold the headset in Devices → Codec. The menu lists the codecs the headset supports. Playback pauses for about 2 s while the codec changes. Each headset keeps its codec (`bt.codec.<MAC>` in `state`). The link runs at 48 kHz stereo; MPD resamples other rates, so tracks at different rates play without a gap.
+The default is "Best available": aptX HD, then aptX, then AAC, then SBC. It never selects LDAC or Opus. To select a different codec, hold the row of the headphones in Devices, then select Codec. The menu shows the codecs that the headphones support. Playback pauses for approximately 2 s while the codec changes.
+
+The player keeps the codec for each set of headphones (`bt.codec.<MAC>` in `state`). The link runs at 48 kHz stereo. MPD resamples other rates. This lets tracks at different rates play without a gap.
 
 | Codec | Quality |
 |---|---|
-| SBC | `bt.sbc_quality`: High (default, 345 kbps), XQ (452 kbps), XQ+ (551 kbps, not every headset takes it) |
+| SBC | `bt.sbc_quality`: High (default, 345 kbps), XQ (452 kbps) or XQ+ (551 kbps). Not all headphones accept XQ+. |
 | AAC | FDK AAC, 220 kbps |
 | aptX, aptX HD | |
-| LDAC | 48 kHz. `bt.ldac_quality`: Adaptive (default: 990 kbps, steps down to 330 kbps or lower when the link is weak), High (990 kbps), Standard (660 kbps), Mobile (330 kbps) |
+| LDAC | 48 kHz. `bt.ldac_quality`: Adaptive (default), High (990 kbps), Standard (660 kbps) or Mobile (330 kbps). Adaptive starts at 990 kbps. When the link is weak, it goes down to 330 kbps or lower. |
 | Opus | |
 
-Changing `bt.sbc_quality` or `bt.ldac_quality` restarts Bluetooth.
+A change of `bt.sbc_quality` or `bt.ldac_quality` restarts Bluetooth.
 
 ### Commands
 
@@ -152,150 +254,290 @@ Changing `bt.sbc_quality` or `bt.ldac_quality` restarts Bluetooth.
 
 ## Modes
 
-Besides Player, there are five modes: USB storage, USB DAC, Bluetooth receiver, AirPlay receiver and RTP receiver. The player restarts into a mode:
+In addition to Player mode, there are 5 modes: USB storage, USB DAC, Bluetooth receiver, AirPlay receiver and RTP receiver. To go into a mode, the player restarts. There are 2 options:
 
-- **Once:** any restart or power-off returns to Player.
-- **Always:** it starts in that mode at every power-on, until you leave with "Back to player".
+- **Once:** after a restart or a power-off, the player is in Player mode again.
+- **Always:** the player starts in that mode at each power-on, until you tap "Back to player".
 
-Enter: Settings → System → USB storage…, USB DAC…, Bluetooth receiver…, AirPlay receiver… or RTP receiver…, or `discfw mode storage|usbdac|btrx|airplay|rtp [once|always]` on the player. `discfw mode player` returns to Player.
+To go into a mode, use Settings → System → USB storage…, USB DAC…, Bluetooth receiver…, AirPlay receiver… or RTP receiver…. On the player, you can also use `discfw mode storage|usbdac|btrx|airplay|rtp [once|always]`. `discfw mode player` goes back to Player mode.
 
-- **USB storage:** the PC sees the whole microSD card as a removable drive, read-write. The USB shell stays available. Nothing plays. To leave, eject on the PC, then tap "Back to player". In Once mode it also leaves when the PC ejects the drive or the cable is unplugged. After leaving, it scans the library (`lib.scan_after_usb`, on by default).
-- **USB DAC:** a USB Audio Class 2 sound card "discfw USB DAC": stereo, 32-bit, 32–384 kHz, no DSD. The volume keys and the slider on the screen set the DAC volume. The PC's volume scales the signal. Output goes to the DAC, or to S/PDIF with `audio.spdif` (352.8 and 384 kHz are halved for S/PDIF). There is no USB shell in this mode, so use SSH. Leave with "Back to player".
-- **Bluetooth receiver:** a phone plays through the player, as through Bluetooth headphones. Codecs: SBC, AAC, aptX, aptX HD (no LDAC). Bluetooth is on in this mode whatever `bt.enabled` says.
-  - Pairing: with no phone paired yet, the player is visible for 3 minutes after the start; otherwise tap "Pair a phone". Pick the player's name on the phone. Paired phones connect without this step.
-  - The screen shows the phone, codec, sample rate and the song from the phone, with previous, play/pause and next. The Play button (press, double press, hold) controls the phone the same way.
-  - Volume is applied once, in the DAC. The phone's volume (absolute volume) and the player's keys and slider move the same level (`vol.btrx` in `state`).
-  - A second phone that connects replaces the first; headphones that try to connect are disconnected.
-  - Output goes to the DAC with the active jack's Headphones EQ preset, or to S/PDIF with `audio.spdif` (then at the phone's volume). Unplugging the headphones pauses the phone (`audio.pause_jack_out`). The sleep timer pauses the phone.
-  - No idle power-off while a phone is connected. The USB shell stays available.
+- **USB storage:**
+  - The PC sees the full microSD card as a removable drive, with read and write access.
+  - The USB shell stays available. Nothing plays.
+  - To go out of the mode, eject the drive on the PC. Then tap "Back to player".
+  - In Once mode, the player also goes out of the mode when the PC ejects the drive or when you disconnect the cable.
+  - After the mode, the player scans the library. `lib.scan_after_usb` controls this. It is on by default.
+- **USB DAC:**
+  - The player is a USB Audio Class 2 sound card, "discfw USB DAC": stereo, 32-bit, 32–384 kHz, no DSD.
+  - The volume buttons and the slider on the screen set the volume of the internal DAC. The volume of the PC scales the signal.
+  - The output goes to the internal DAC. With `audio.spdif`, it goes to S/PDIF. For S/PDIF, the player divides 352.8 and 384 kHz by 2.
+  - This mode has no USB shell. Use SSH.
+  - To go out of the mode, tap "Back to player".
+- **Bluetooth receiver:** a phone plays through the player, as through Bluetooth headphones.
+  - The codecs are SBC, AAC, aptX and aptX HD. LDAC is not available.
+  - Bluetooth is always on in this mode. `bt.enabled` has no effect.
+  - **To pair:** if no phone is paired yet, the player is visible for 3 minutes after the start. In other cases, tap "Pair a phone". Then select the name of the player on the phone. Paired phones connect without this step.
+  - The screen shows the phone, the codec, the sample rate and the song from the phone. It also has previous, play and pause, and next buttons.
+  - The Play button controls the phone in the same way: push, push 2 times, hold.
+  - Only the internal DAC changes the level. The volume of the phone (absolute volume) and the buttons and slider of the player change the same level (`vol.btrx` in `state`).
+  - If a second phone connects, it replaces the first phone. If headphones try to connect, the player disconnects them.
+  - The output goes to the internal DAC, with the Headphones EQ preset of the active jack. With `audio.spdif`, it goes to S/PDIF, at the volume of the phone.
+  - If you remove the headphone plug, the phone pauses (`audio.pause_jack_out`). The sleep timer also pauses the phone.
+  - While a phone is connected, there is no idle power-off. The USB shell stays available.
   - On the player: `discfw bt visible on|off`.
-- **AirPlay receiver:** a Mac, iPhone or iPad on the same Wi-Fi plays through the player, as to any AirPlay 2 speaker ([below](#airplay-receiver)).
-- **RTP receiver:** a Linux PC with PipeWire on the same Wi-Fi plays through the player, as to a sound card ([below](#rtp-receiver)).
-- While on USB power, these modes never power off when idle.
+- **AirPlay receiver:** a Mac, iPhone or iPad on the same Wi-Fi network plays through the player, as through an AirPlay 2 speaker. Refer to [AirPlay receiver](#airplay-receiver).
+- **RTP receiver:** a Linux PC with PipeWire on the same Wi-Fi network plays through the player, as through a sound card. Refer to [RTP receiver](#rtp-receiver).
+- On USB power, these modes do not power off when idle.
 
 ### AirPlay receiver
 
-- Needs a saved Wi-Fi network (the mode has no settings screens). Wi-Fi is on and Bluetooth off in this mode, whatever `wifi.enabled` and `bt.enabled` say.
-- The player appears as "Snowsky Disc XXXX" (the end of its Wi-Fi MAC address); `net.airplay_name` (Settings → Wi-Fi → AirPlay name) changes it. AirPlay 1 senders work too, such as PipeWire's RAOP sink on Linux (`pactl load-module module-raop-discover`). No password.
-- The screen shows the name, the sender, the song (from apps that send it, such as Music) and the Wi-Fi network.
-- Volume: two separate levels, as on any AirPlay speaker. The player's keys and slider set the headphone level (`vol.airplay` in `state`). The sender's slider attenuates below that level (full slider = the player's level, half ≈ −10 dB) and never changes the player's volume.
-- Playback is controlled on the sender: AirPlay 2 gives the receiver no remote control, so the player's play, next and previous show a hint. The sleep timer ends the session.
-- Output goes to the DAC with the active jack's Headphones EQ preset, or to S/PDIF with `audio.spdif`. 44.1 kHz, as AirPlay sends it.
-- Idle power-off happens only while no sender is playing. The USB shell stays available.
-- On the player: `discfw airplay` shows the state.
+- The mode must have a saved Wi-Fi network, because it has no settings screens.
+- In this mode, Wi-Fi is always on and Bluetooth is always off. `wifi.enabled` and `bt.enabled` have no effect.
+- The player shows as "Snowsky Disc XXXX". XXXX is the end of its Wi-Fi MAC address. `net.airplay_name` (Settings → Wi-Fi → AirPlay name) changes the name.
+- AirPlay 1 senders also work, for example the PipeWire RAOP sink on Linux (`pactl load-module module-raop-discover`).
+- There is no password.
+- The screen shows the name, the sender, the song and the Wi-Fi network. The song shows only from apps that send it, for example Music.
+- **Volume:** there are 2 separate levels, as on all AirPlay speakers.
+  - The buttons and the slider of the player set the headphone level (`vol.airplay` in `state`).
+  - The slider of the sender attenuates below that level. The full slider gives the level of the player. Half gives ≈ −10 dB.
+  - The slider of the sender does not change the volume of the player.
+- Control playback on the sender. AirPlay 2 gives the receiver no remote control. For this reason, play, next and previous on the player show only a hint.
+- The sleep timer ends the session.
+- The output goes to the internal DAC, with the Headphones EQ preset of the active jack. With `audio.spdif`, it goes to S/PDIF.
+- The rate is 44.1 kHz, as AirPlay sends it.
+- Idle power-off occurs only while no sender plays. The USB shell stays available.
+- On the player, `discfw airplay` shows the state.
 
-Test from a Mac:
+Do a test with a Mac:
 
-1. Same network: the Mac and the player on the same Wi-Fi router, not a guest network (guest networks often isolate devices from each other). On the Mac, use Wi-Fi only: unplug any Ethernet adapter.
-2. On the player: Settings → System → AirPlay receiver… → Once. It restarts and shows "Waiting for a Mac or iPhone".
-3. Optional check on the Mac: open Terminal (⌘ Space, type `Terminal`, Enter) and run `dns-sd -B _airplay._tcp local.`; a line with "Snowsky Disc XXXX" appears. Ctrl+C stops it. From a Linux PC: `avahi-browse -rt _airplay._tcp`.
-4. Whole Mac sound: click the Control Center icon (two small switches, top right of the screen), then the arrow or AirPlay icon next to Sound, then "Snowsky Disc XXXX". Or Apple menu  → System Settings → Sound → Output. Play anything (a video in Safari): the sound comes from the player with about 2 s delay, which is normal for this type of AirPlay stream. The Mac's volume keys (F11, F12) attenuate below the player's level; set the headphone level with the player's keys. To switch back: Control Center → Sound → the Mac's own speakers.
-5. Music app: play a song, click the AirPlay button in the Music window's toolbar (a triangle under curved lines), tick "Snowsky Disc XXXX". The song title shows on the player. Tick the Mac's speakers too to play on both in sync.
-6. iPhone: Control Center → AirPlay icon on the music card → "Snowsky Disc XXXX".
-7. Not in the list: check both are on the same network (`ip addr show wlan0` on the player) and `logread | grep -E 'avahi|nqptp|shairport'` on the player. "Unable to connect": turn off the Mac's firewall for a test (System Settings → Network → Firewall). Music doesn't list it but Control Center does: System Settings → Privacy & Security → Local Network, allow Music.
+1. Put the Mac and the player on the same network:
+   1. Connect the Mac and the player to the same Wi-Fi router. Do not use a guest network. Guest networks often isolate devices from each other.
+   2. On the Mac, use only Wi-Fi. Disconnect all Ethernet adapters.
+2. On the player, select Settings → System → AirPlay receiver… → Once. The player restarts and shows "Waiting for a Mac or iPhone".
+3. Optional: do a check of the network.
+   1. On the Mac, open Terminal: push ⌘ Space, type `Terminal`, then push Enter.
+   2. Run `dns-sd -B _airplay._tcp local.`. A line with "Snowsky Disc XXXX" shows.
+   3. Push Ctrl+C to stop the command.
+   4. On a Linux PC, do the same check with `avahi-browse -rt _airplay._tcp`.
+4. Send all sound of the Mac to the player:
+   1. Click the Control Center icon. It shows 2 small switches, at the top right of the screen.
+   2. Click the arrow or the AirPlay icon near Sound.
+   3. Click "Snowsky Disc XXXX". You can also use Apple menu  → System Settings → Sound → Output.
+   4. Play a sound, for example a video in Safari. The sound comes from the player approximately 2 s late. This delay is normal for this type of AirPlay stream.
+   5. Set the headphone level with the buttons of the player. The volume keys of the Mac (F11, F12) attenuate below the level of the player.
+   6. To go back, select Control Center → Sound → the speakers of the Mac.
+5. Use the Music app:
+   1. Play a song.
+   2. Click the AirPlay button in the toolbar of the Music window. It shows a triangle under curved lines.
+   3. Select "Snowsky Disc XXXX". The song title shows on the player.
+   4. To play on the Mac and the player at the same time, also select the speakers of the Mac.
+6. On an iPhone, select Control Center → AirPlay icon on the music card → "Snowsky Disc XXXX".
+7. If there is a problem:
+   - If the player is not in the list, make sure that both are on the same network. On the player, use `ip addr show wlan0`.
+   - Then, on the player, look at `logread | grep -E 'avahi|nqptp|shairport'`.
+   - If the Mac shows "Unable to connect", turn off the firewall of the Mac for a test (System Settings → Network → Firewall).
+   - If Control Center shows the player but Music does not, go to System Settings → Privacy & Security → Local Network. Turn on Music.
 
-On the player, `/usr/libexec/discfw-test/airplaytest.sh` (over SSH) runs the same steps and checks each one.
+On the player, `/usr/libexec/discfw-test/airplaytest.sh` does the same steps and checks each step. Run it over SSH.
 
 ### RTP receiver
 
-A Linux PC with PipeWire sees the player as a sound output, through PipeWire's own `module-rtp-session`: uncompressed 24-bit PCM, bit-perfect when the PC does not change the samples. The PC needs one config file and no extra software.
+A Linux PC with PipeWire sees the player as a sound output. It uses the PipeWire module `module-rtp-session`. The stream is uncompressed 24-bit PCM. It is bit-perfect when the PC does not change the samples. The PC must have 1 configuration file and no other software.
 
-- Needs a saved Wi-Fi network. Wi-Fi is on and Bluetooth off in this mode, whatever `wifi.enabled` and `bt.enabled` say.
-- The player announces one output per sample rate over mDNS: "Snowsky Disc XXXX 44.1 kHz" and "… 48 kHz"; `net.rtp_rates` (Settings → Wi-Fi → RTP sample rates) adds 88.2/96 kHz (`hires`) or up to 192 kHz (`all`). `net.rtp_name` changes the name. No password: anyone on the network can play.
-- Latency is `net.rtp_buffer_ms` (250 ms by default, 100–1000): the sound lags video by that much. Raise it if the sound drops out on a busy Wi-Fi.
-- The PC's clock and the DAC's differ by a few dozen ppm. The player follows the PC by dropping or repeating a single frame occasionally (about 2 a second at 50 ppm), so the output is bit-perfect between those frames only.
-- Volume: the player's keys and slider set the DAC volume (`vol.rtp` in `state`); keep the PC's volume at 100 % for bit-perfect output.
-- Play/pause on the player holds the stream (the PC keeps sending; the player stays silent until the next play/pause or until the PC stops). Next and previous show a hint. Unplugging the headphones (`audio.pause_jack_out`) and the sleep timer hold it too.
-- Output goes to the DAC with the active jack's Headphones EQ preset, or to S/PDIF with `audio.spdif`.
-- Idle power-off happens only while nothing is playing. The USB shell stays available.
-- On the player: `discfw rtp` shows the state, `discfw rtp stats` the receiver's counters.
+- The mode must have a saved Wi-Fi network.
+- In this mode, Wi-Fi is always on and Bluetooth is always off. `wifi.enabled` and `bt.enabled` have no effect.
+- The player announces 1 output for each sample rate over mDNS: "Snowsky Disc XXXX 44.1 kHz" and "… 48 kHz".
+- `net.rtp_rates` (Settings → Wi-Fi → RTP sample rates) adds more rates. `hires` adds 88.2 and 96 kHz. `all` adds all rates up to 192 kHz.
+- `net.rtp_name` changes the name.
+- There is no password. Anyone on the network can play.
+- The latency is `net.rtp_buffer_ms`: 100–1000 ms, 250 ms by default. The sound is late to the video by this time. If the sound stops for short periods on a busy Wi-Fi network, increase this value.
+- The clock of the PC and the clock of the internal DAC are different by a few dozen ppm.
+  - To follow the PC, the player sometimes drops or repeats 1 frame. At 50 ppm, this occurs approximately 2 times a second.
+  - The output is bit-perfect only between these frames.
+- **Volume:** the buttons and the slider of the player set the volume of the internal DAC (`vol.rtp` in `state`). For bit-perfect output, keep the volume of the PC at 100 %.
+- Play or pause on the player holds the stream. The PC continues to send, but the player stays silent. The player stays silent until the next play or pause, or until the PC stops.
+- Next and previous show a hint.
+- If you remove the headphone plug (`audio.pause_jack_out`), the player also holds the stream. The sleep timer also holds it.
+- The output goes to the internal DAC, with the Headphones EQ preset of the active jack. With `audio.spdif`, it goes to S/PDIF.
+- Idle power-off occurs only while nothing plays. The USB shell stays available.
+- On the player, `discfw rtp` shows the state. `discfw rtp stats` shows the counters of the receiver.
 
-On the PC, once: save this as `~/.config/pipewire/pipewire.conf.d/60-snowsky-disc.conf` and run `systemctl --user restart pipewire`. It adds the player's 48 kHz output.
+On the PC, do these steps once. They add the 48 kHz output of the player.
 
-```
-context.modules = [
-    {   name = libpipewire-module-rtp-session
-        args = {
-            sess.media = "audio"
-            stream.props = {
-                audio.format = "S24BE"
-                audio.rate = 48000
-                audio.channels = 2
-                node.group = "snowsky-disc"
-            }
-        }
-    }
-]
-```
+1. Save this text as `~/.config/pipewire/pipewire.conf.d/60-snowsky-disc.conf`:
 
-- The module matches only the player output with its own format, rate and channels: the "… 44.1 kHz" output stays unused, and the PC resamples 44.1 kHz files to 48 kHz. For bit-perfect 44.1 kHz or hi-res, add one module per rate (`audio.rate = 44100`, `96000` …), each with its own `node.group`, plus `context.properties = { default.clock.allowed-rates = [ 44100 48000 ] }` so the graph can switch; for 176.4 and 192 kHz also `sess.min-ptime = 1` in `args`.
-- Keep `node.group` and give every module its own. Without it the module puts all its nodes in one group named after the PC, and every node in a group runs whenever one of them does: an idle output would stream silence too, and the player could follow it instead of the playing one. Do not use `pipewire.dummy` either (the dummy driver's own group): the output would then stream whenever anything uses that driver. A client that links the output to a real sound card (such as a level meter) can move it to that card's clock; the player then re-syncs with a short gap.
-- Bit-perfect: the PC's graph rate, the output's rate and the file's rate must match, PC and app volume at 100 %, nothing else playing.
-- The firewall must allow mDNS (for example `firewall-cmd --permanent --add-service=mdns && firewall-cmd --reload`). No other port is needed: the player only replies to packets from the PC.
-- Harmless side effects: the module also announces the PC itself under its host name, and the player output also creates an unused input device on the PC.
+   ```
+   context.modules = [
+       {   name = libpipewire-module-rtp-session
+           args = {
+               sess.media = "audio"
+               stream.props = {
+                   audio.format = "S24BE"
+                   audio.rate = 48000
+                   audio.channels = 2
+                   node.group = "snowsky-disc"
+               }
+           }
+       }
+   ]
+   ```
 
-Try it:
+2. Run `systemctl --user restart pipewire`.
 
-1. On the player: Settings → System → RTP receiver… → Once. It restarts and shows "Waiting for a PC".
-2. On the PC: the sound settings list "Snowsky Disc XXXX 48 kHz" within a few seconds (`pactl list short sinks` or `wpctl status`). Select it and play something. The player shows "Playing from" and the PC's name. `avahi-browse -rt _pipewire-audio._udp` lists what the player announces.
-3. Not in the list: same network (not a guest network), mDNS allowed in the PC's firewall, `logread | grep -E 'avahi|discrtp'` on the player.
-4. Leaving the mode (or powering off normally) removes the output from the PC immediately: the player sends an mDNS goodbye before Wi-Fi stops. If the goodbye does not arrive (empty battery, hard reset, lost packet), the PC keeps the output until its mDNS record expires, up to 75 minutes; PipeWire has no timeout of its own.
+About the configuration:
 
-On the player, `/usr/libexec/discfw-test/rtptest.sh [SOAK_MIN]` (over SSH) runs the same steps and checks each one; with SOAK_MIN it also logs the receiver's counters every minute.
+- The module uses only the player output with the same format, rate and channels. The "… 44.1 kHz" output stays unused. The PC resamples 44.1 kHz files to 48 kHz.
+- For bit-perfect 44.1 kHz or hi-res audio:
+  - Add 1 module for each rate (`audio.rate = 44100`, `96000` …). Give each module its own `node.group`.
+  - Add `context.properties = { default.clock.allowed-rates = [ 44100 48000 ] }`. This lets the graph change the rate.
+  - For 176.4 and 192 kHz, also add `sess.min-ptime = 1` in `args`.
+- Keep `node.group`, and give each module its own group.
+  - Without `node.group`, the module puts all its nodes in 1 group with the name of the PC.
+  - All nodes in a group run when 1 of them runs. An idle output then also sends silence.
+  - The player can then follow the idle output, and not the output that plays.
+- Do not use `pipewire.dummy` as the `node.group`. It is the group of the dummy driver. With it, the output sends a stream each time something uses that driver.
+- A client, for example a level meter, can link the output to a real sound card. Then the output can move to the clock of that sound card. The player then synchronizes again, with a short gap.
+- For bit-perfect output, these conditions are necessary:
+  - The graph rate of the PC, the rate of the output and the rate of the file are the same.
+  - The PC volume and the app volume are at 100 %.
+  - Nothing else plays.
+- The firewall must let mDNS through, for example with `firewall-cmd --permanent --add-service=mdns && firewall-cmd --reload`. Other ports are not necessary, because the player only replies to packets from the PC.
+- These side effects cause no problem:
+  - The module also announces the PC with its host name.
+  - The player output also makes an unused input device on the PC.
+
+Do a test:
+
+1. On the player, select Settings → System → RTP receiver… → Once. The player restarts and shows "Waiting for a PC".
+2. On the PC, open the sound settings. In a few seconds, they show "Snowsky Disc XXXX 48 kHz". `pactl list short sinks` and `wpctl status` also show it.
+3. Select "Snowsky Disc XXXX 48 kHz".
+4. Play a sound. The player shows "Playing from" and the name of the PC. `avahi-browse -rt _pipewire-audio._udp` shows what the player announces.
+5. If the player is not in the list, do these checks:
+   - Make sure that the PC and the player are on the same network, not on a guest network.
+   - Make sure that the firewall of the PC lets mDNS through.
+   - On the player, look at `logread | grep -E 'avahi|discrtp'`.
+6. Go out of the mode, or power off the player normally. The PC removes the output immediately.
+
+The player sends an mDNS goodbye before Wi-Fi stops. If the goodbye does not arrive, the PC keeps the output until its mDNS record expires, a maximum of 75 minutes. This occurs after an empty battery or a hard reset, or if the goodbye packet is lost. PipeWire has no timeout of its own.
+
+On the player, `/usr/libexec/discfw-test/rtptest.sh [SOAK_MIN]` does the same steps and checks each step. Run it over SSH. With SOAK_MIN, it also prints the counters of the receiver each minute.
 
 ## Battery and power
 
-- The battery indicator is at the top of the screen. Details: Settings → Battery.
-- Charge limit `battery.limit` (50–100 %). While plugged in, charging starts again when the charge falls by `battery.resume_drop` %.
-- With a limit set, the ⚡ button in the shade charges to 100 % once. The limit applies again after unplugging (`discfw charge full|limit`).
-- `battery.current`: normal (1.3 A) or reduced (0.6 A). `battery.temp_max`: stop charging above this battery temperature (0 = off). How it works: [STOCK_KERNEL.md](STOCK_KERNEL.md#charger-sgm41513).
-- Low battery: a warning at `power.lowbat_warn` %. At `power.lowbat_off` % or below `power.lowbat_mv`, a 30 s countdown, then power-off.
-- Power profiles: `power.battery` and `power.charger` pick saver, balanced, performance or custom (`power.<profile>.*`: dim and off timeouts, idle power-off, Wi-Fi and Bluetooth off when unused, DAC power-down, animations). `dac_off_s` powers the DAC down after that many seconds without a DAC stream, also counted from boot (Saver and Balanced 60, Performance and Custom 0 = never); the first track after a power-down starts ~1.3 s late (a full DAC init).
-- `wifi_idle_min` / `bt_idle_min` (0 = never) turn Wi-Fi or Bluetooth off, like the shade toggle, after that many minutes unused (Player mode only). Wi-Fi is in use while an SSH, SFTP or MPD (with `net.mpd`) client is connected or its settings screen is open; Bluetooth while headphones are connected, a search or pairing runs, or its settings screen is open. A toast reports it; turn the radio on again in the shade. While no saved network is in range, Wi-Fi scans at increasing intervals: from 3 s, ×3 each time, up to every 5 min (`autoscan` in `wpa_supplicant.conf`, added at Wi-Fi start).
-- While the screen is off, the display engine stops too (3–4 mA less).
-- Standby is a clean power-off. The next start restores the queue, position, folder and screen.
-- Sleep timer: `discfw sleep MIN` on the player. `play.sleep_action` picks pause or power-off.
-- On the player: `discctl battery` prints `cap mv ma temp limit skip state vbus stage cycles health typec ichg`. States: `battery`, `charging`, `full`, `held` (stopped at the limit), `hot`, `idle`.
+- The battery indicator is at the top of the screen. Settings → Battery shows more data.
+- The charge limit is `battery.limit` (50–100 %). While USB power is connected, the player starts to charge again when the charge level decreases by `battery.resume_drop` %.
+- If a limit is set, the ⚡ button in the shade charges to 100 % once. After you disconnect USB power, the limit is active again. On the player: `discfw charge full|limit`.
+- `battery.current` sets the charge current: normal (1.3 A) or reduced (0.6 A).
+- `battery.temp_max` stops the charge above this battery temperature. The value 0 turns this function off. For more data, refer to [STOCK_KERNEL.md](STOCK_KERNEL.md#charger-sgm41513).
+- **Low battery:** a warning shows at `power.lowbat_warn` %. At `power.lowbat_off` % or below `power.lowbat_mv`, a 30 s countdown starts. Then the player powers off.
+- **Power profiles:**
+  - `power.battery` and `power.charger` select saver, balanced, performance or custom.
+  - `power.<profile>.*` sets the dim and off timeouts, idle power-off, Wi-Fi and Bluetooth off when unused, DAC power-down and animations.
+  - `dac_off_s` powers the internal DAC down after that number of seconds without a DAC stream. The count also starts at boot.
+  - The defaults of `dac_off_s` are: Saver and Balanced 60, Performance and Custom 0. 0 means never.
+  - After a power-down, the first track starts approximately 1.3 s late, because the internal DAC does a full initialization.
+- `wifi_idle_min` and `bt_idle_min`:
+  - They turn Wi-Fi or Bluetooth off after that number of minutes without use, as the shade toggle does. 0 means never.
+  - They work only in Player mode.
+  - Wi-Fi is in use while an SSH, SFTP or MPD client is connected, or while its settings screen is open. MPD clients count only with `net.mpd`.
+  - Bluetooth is in use while headphones are connected, while a search or a pair operation runs, or while its settings screen is open.
+  - A toast tells you when a radio goes off. To turn the radio on again, use the shade.
+- While no saved network is in range, Wi-Fi scans at intervals. The interval starts at 3 s and becomes 3 times longer each time, to a maximum of 5 min. This is `autoscan` in `wpa_supplicant.conf`. The player adds it when Wi-Fi starts.
+- While the screen is off, the display engine also stops. This decreases the current by 3–4 mA.
+- Standby is a clean power-off. At the next start, the player restores the queue, the position, the folder and the screen.
+- **Sleep timer:** on the player, use `discfw sleep MIN`. `play.sleep_action` selects pause or power-off.
+- On the player, `discctl battery` shows `cap mv ma temp limit skip state vbus stage cycles health typec ichg`.
+- The states are `battery`, `charging`, `full`, `held`, `hot` and `idle`. `held` means that the charge stopped at the limit.
 
 ## DAC and outputs
 
-- Unplugging the last headphone plug (3.5 mm or 4.4 mm) pauses playback (`audio.pause_jack_out`, on by default). Plugging it in again does not resume. Bluetooth is not affected.
-- `audio.balance`, `audio.filter`, `audio.dre`: DAC balance, digital filter and DRE. Switching output to Bluetooth or a USB DAC powers the internal DAC down immediately.
-- **S/PDIF:** `audio.spdif` sends coaxial S/PDIF out of the 3.5 mm jack instead of analog audio. Use a 3.5 mm to RCA coax cable to an external DAC. Unplug headphones first. The internal DAC is off, so the 4.4 mm jack is silent too. Output is 24-bit, 44.1–192 kHz (MPD resamples higher rates), at a fixed level: the volume does not change it. Changing the setting restarts MPD.
-- On the player, `discctl` talks to `discd`:
+- When you disconnect the last headphone plug (3.5 mm or 4.4 mm), playback pauses. `audio.pause_jack_out` controls this. It is on by default.
+- When you connect the plug again, playback does not continue. This has no effect on Bluetooth.
+- `audio.balance` sets the DAC balance. `audio.filter` and `audio.dre` set the digital filter and the DRE of the internal DAC.
+- When the output changes to Bluetooth or to an external USB DAC, the internal DAC powers down immediately.
+- **S/PDIF:**
+  - `audio.spdif` sends coaxial S/PDIF out of the 3.5 mm jack, instead of analog audio.
+  - To connect an external DAC, use a 3.5 mm to RCA coax cable.
+  - Disconnect the headphones first.
+  - The internal DAC is off, and the 4.4 mm jack is also silent.
+  - The output is 24-bit, 44.1–192 kHz, at a fixed level. MPD resamples higher rates. The volume does not change the level.
+  - A change of the setting restarts MPD.
+- On the player, `discctl` sends commands to `discd`:
 
 ```
 discctl status | rate HZ | mute | unmute | release | vol 0..255|+|- | volpct 0..100 | off | reload | watch | battery | charge full|limit | usbdac | usbvol 0..100
 ```
 
-- `discctl status` shows `jack=1` while any plug is in, `jack35`/`jack44` per jack, and `jack44mv`, the 4.4 mm detect voltage (about 1240 empty, 1660 with a plug). `vol` is attenuation in 0.5 dB steps.
+- `discctl status` shows:
+  - `jack=1` while a plug is in.
+  - `jack35` and `jack44`, the state of each jack.
+  - `jack44mv`, the detect voltage of the 4.4 mm jack. It is approximately 1240 with no plug and 1660 with a plug.
+- `vol` is the attenuation in steps of 0.5 dB.
 
 ## External USB DAC
 
-Plug a USB DAC (USB Audio Class 1 or 2, for example a USB-C dongle) into the USB-C port in Player mode. Not to be confused with [USB DAC mode](#modes), where the player is the DAC for a PC.
+In Player mode, you can connect an external USB DAC to the USB-C port. It must be USB Audio Class 1 or 2, for example a USB-C dongle. This is not [USB DAC mode](#modes). In that mode, the player is the DAC for a PC.
 
-- 1–2 s after plug-in, playback moves to it ("USB DAC: NAME" toast) and continues if it was playing. Priority: USB DAC, then Bluetooth headphones, then the internal DAC.
-- Unplugging it pauses playback (`audio.pause_usb_loss`, on by default). Off: playback continues on Bluetooth or the internal DAC.
-- Volume: the player's volume sets the DAC's own volume control, with the internal DAC's curve (`audio.vol_max`, `audio.dac_range`) and `audio.balance`; MPD's volume stays at 100 %. A DAC without a volume control in dB (at least 30 dB range) gets MPD's software volume ("software volume" in the toast). Each DAC keeps its own level (`vol.usb.<VID:PID>` in `state`).
-- MPD sends every file at its own rate and format if the DAC supports it. 16-bit files arrive as 24-bit (the same samples), since MPD's software volume stays in the chain.
-- The player powers the DAC from its battery and does not charge while it is connected. With a FiiO KA5: about 250 mA idle and 340 mA playing, against about 100 mA without it.
-- There is no USB serial shell while the DAC is connected; use SSH. After unplugging, a PC works as before (shell, charging).
-- A device that is not a sound card (or no sound card within 10 s) is refused: "USB device not supported", and the port stays off until it is unplugged.
-- Buttons on the DAC or its cable (standard USB media keys) control the player, also with the screen off. Volume moves by `audio.vol_step` and repeats while held (after `keys.long_ms`, every `keys.repeat_ms`). Play/pause: press twice for the next track, three times for the previous one (`keys.double_ms`). Next and previous as labeled; stop and mute pause (mute again resumes). A DAC that handles its volume buttons itself sends nothing.
-- EQ: the "USB DAC" row (`eq.usb`), see [Equalizer](#equalizer).
-- On the player: `discfw usb` (state, name, hardware volume), `discctl usbdac` (also the card and its volume control).
-- ALSA test: `aplay -D disc FILE.wav`, `speaker-test -D disc -c 2 -r 44100 -F S32_LE`.
+- 1–2 s after you connect it, playback moves to it. The toast shows "USB DAC: NAME". If a song played, it continues to play.
+- The priority is: external USB DAC, then Bluetooth headphones, then the internal DAC.
+- When you disconnect it, playback pauses. `audio.pause_usb_loss` controls this. It is on by default. If it is off, playback continues on the Bluetooth headphones or the internal DAC.
+- **Volume:**
+  - The volume of the player sets the volume control of the external USB DAC. It uses the curve of the internal DAC (`audio.vol_max`, `audio.dac_range`) and `audio.balance`.
+  - The MPD volume stays at 100 %.
+  - Some DACs have no volume control in dB with a range of 30 dB or more. These DACs get the MPD software volume. The toast then shows "software volume".
+  - Each external USB DAC keeps its own level (`vol.usb.<VID:PID>` in `state`).
+- If the DAC supports the rate and format of a file, MPD sends the file at that rate and format.
+- 16-bit files arrive as 24-bit, with the same samples. This is because the MPD software volume stays in the chain.
+- The player supplies power to the DAC from its battery. While the DAC is connected, the player does not charge.
+- With a FiiO KA5, the current is approximately 250 mA idle and 340 mA during playback. Without it, the current is approximately 100 mA.
+- While the DAC is connected, there is no USB serial shell. Use SSH. After you disconnect the DAC, a PC works as before: the shell and the charge are available.
+- The player does not accept a device that is not a sound card, or that shows no sound card in 10 s. The screen shows "USB device not supported". The port stays off until you disconnect the device.
+- **Buttons** on the DAC or on its cable control the player, also when the screen is off. These are standard USB media keys.
+  - Volume changes by `audio.vol_step`. When you hold the button, the change repeats after `keys.long_ms`, each `keys.repeat_ms`.
+  - Play or pause: push 2 times for the next track. Push 3 times for the previous track (`keys.double_ms`).
+  - Next and previous do what their labels show.
+  - Stop and mute pause playback. Mute again continues playback.
+  - If a DAC uses its volume buttons for its own volume, it sends nothing to the player.
+- **EQ:** use the "USB DAC" row (`eq.usb`). Refer to [Equalizer](#equalizer).
+- On the player, `discfw usb` shows the state, the name and the hardware volume. `discctl usbdac` also shows the sound card and its volume control.
+- To do an ALSA test, use `aplay -D disc FILE.wav` or `speaker-test -D disc -c 2 -r 44100 -F S32_LE`.
 
 ## Equalizer
 
 Settings → Audio → Equalizer.
 
-- **Per output:** Headphones 3.5 mm, Headphones 4.4 mm, S/PDIF, USB DAC and Bluetooth each get a preset or Off (`eq.jack35`, `eq.jack44`, `eq.spdif`, `eq.usb`, `eq.bt`). Both jacks play the same signal, so one jack's preset applies at a time: the jack plugged in last, or the only one plugged in. It stays when both are unplugged and is kept across reboots; `discfw jack` shows it. With "Remember per headset" (`eq.bt_per_device`, on by default), the connected headset gets its own row. Its choice is stored by the headset's name and used whenever it connects. "Bluetooth default" covers headsets without their own choice. USB DAC mode uses the active jack's Headphones preset or the S/PDIF preset; set it to Off for bit-perfect output.
-- **AutoEQ presets:** download the "Parametric EQ" file for your headphones from [autoeq.app](https://autoeq.app/) (or the AutoEq repository). Copy it to the `EQ` folder on the card, directly or one folder deep (the layout of AutoEQ downloads). Any EqualizerAPO `ParametricEQ.txt` works: `Preamp:` plus `Filter N: ON PK|LSC|HSC|LPQ|HPQ Fc … Hz Gain … dB Q …`. `GraphicEQ.txt` files are skipped. Folders hides the `EQ` folder.
-- **My presets:** "Customize…" on an AutoEQ preset makes a copy you can edit. "New preset" starts flat. A preset has up to 20 parametric filters plus a 10-band graphic EQ on top (31.5 Hz–16 kHz, ±12 dB). So you can keep the AutoEQ correction and add your own bass or treble. Hold a preset to rename, duplicate or delete it.
-- **Editing:** tap + or −, hold to repeat. "Parametric" lists the filters: tap one to edit it, hold it to switch it off, duplicate or delete it. The curve shows the total response. The dim line is the parametric part alone. Changes are audible immediately.
-- **Preamp:** Auto (default) lowers the level by the highest boost of the curve, so the EQ never clips. + or − switches to a manual preamp (samples that would clip are limited). Tap its value to go back to Auto.
-- Presets are stored in `/usr/data/discfw/eq/NAME.txt` in EqualizerAPO format, so mpz and EqualizerAPO load them too. The EQ runs inside ALSA, so it works for every audio source: MPD, USB DAC mode, `aplay`.
+- **For each output:**
+  - Headphones 3.5 mm, Headphones 4.4 mm, S/PDIF, USB DAC and Bluetooth each get a preset or Off (`eq.jack35`, `eq.jack44`, `eq.spdif`, `eq.usb`, `eq.bt`).
+  - Because the 2 jacks play the same signal, only the preset of 1 jack is active at a time. This is the jack that you connected last, or the only jack with a plug in it.
+  - The active jack stays when you disconnect the 2 plugs. It also stays after a restart. `discfw jack` shows it.
+  - With "Remember per headset" (`eq.bt_per_device`), the connected Bluetooth headphones get their own row. This setting is on by default.
+  - The player keeps this choice by the name of the headphones. It uses the choice each time they connect.
+  - "Bluetooth default" is for Bluetooth headphones without their own choice.
+  - USB DAC mode uses the Headphones preset of the active jack, or the S/PDIF preset. For bit-perfect output, set it to Off.
+- **AutoEQ presets:**
+  - Download the "Parametric EQ" file for your headphones from [autoeq.app](https://autoeq.app/) or from the AutoEq repository.
+  - Copy it to the `EQ` folder on the microSD card. Put it directly in that folder, or 1 folder deeper, as in AutoEQ downloads.
+  - All EqualizerAPO `ParametricEQ.txt` files work: `Preamp:` plus `Filter N: ON PK|LSC|HSC|LPQ|HPQ Fc … Hz Gain … dB Q …`.
+  - The player ignores `GraphicEQ.txt` files.
+  - Folders does not show the `EQ` folder.
+- **My presets:**
+  - "Customize…" on an AutoEQ preset makes a copy that you can edit.
+  - "New preset" starts flat.
+  - A preset has a maximum of 20 parametric filters, plus a 10-band graphic EQ on top of them (31.5 Hz–16 kHz, ±12 dB).
+  - This lets you keep the AutoEQ correction and add your own bass or treble.
+  - Hold a preset to rename, duplicate or delete it.
+- **Edit:**
+  - Tap + or −. Hold + or − to repeat.
+  - "Parametric" shows the list of filters. Tap a filter to edit it.
+  - Hold a filter to turn it off, duplicate it or delete it.
+  - The curve shows the total response. The dim line shows only the parametric part.
+  - You hear the changes immediately.
+- **Preamp:**
+  - Auto is the default. It decreases the level by the highest boost of the curve, and the EQ never clips.
+  - + or − changes to a manual preamp. The player limits the samples that clip.
+  - To go back to Auto, tap the preamp value.
+- The player keeps the presets in `/usr/data/discfw/eq/NAME.txt`, in EqualizerAPO format. mpz and EqualizerAPO can also load them.
+- Because the EQ runs in ALSA, it works for all audio sources: MPD, USB DAC mode and `aplay`.
 
 ## Other commands on the player
 
@@ -309,34 +551,40 @@ discfw poweroff | reboot
 discfw ui state | dump [top] | tap X Y | hold X Y [MS] | swipe X1 Y1 X2 Y2 [MS] | back | home | goto SCREEN | folder PATH | shot PATH
 ```
 
-`discfw mode`: see [Modes](#modes). `discfw ui` talks to the UI's debug socket `/run/discui.sock` (`shot` saves a PNG). From the PC, `scripts/disc-shot FILE.png` takes a screenshot.
+For `discfw mode`, refer to [Modes](#modes). `discfw ui` sends commands to the debug socket of the UI, `/run/discui.sock`. `shot` saves a PNG. From the PC, `scripts/disc-shot FILE.png` makes a screenshot.
 
 ## Time
 
-- Time zone: `time.zone` (list in `/usr/share/discfw/zones.tsv`).
-- NTP sets the clock (`time.ntp`). The RTC keeps it while the player is off.
-- Set it manually: Settings → Time → Set date and time… (local time; on the player `discfw time set EPOCH`). The time is written to the RTC and counts as set, so the clock shows no `?`. The earliest allowed time is the image's build time. With Wi-Fi connected and NTP on, the next DHCP lease corrects it.
-- The RTC stops in mask-ROM mode and resets after a 6 s Power hold. Then the player uses the last saved time (at least the image's build time) and shows `?` until the next NTP sync. `clock.log` shows which time each boot used.
+- `time.zone` sets the time zone. The list is in `/usr/share/discfw/zones.tsv`.
+- NTP sets the clock (`time.ntp`). The RTC keeps the time while the player is off.
+- To set the time manually, use Settings → Time → Set date and time…. Enter the local time. On the player, use `discfw time set EPOCH`.
+  - The player writes the time to the RTC. The time is then set, and the clock shows no `?`.
+  - The earliest time that you can set is the build time of the image.
+  - If Wi-Fi is connected and NTP is on, the next DHCP lease corrects the time.
+- The RTC stops in mask-ROM mode. It resets when you hold Power for 6 s.
+  - Then the player uses the last saved time, but not earlier than the build time of the image.
+  - The clock shows `?` until the next NTP sync.
+  - `clock.log` shows the time that each boot used.
 
 ## Logs and state
 
-- `logread`: the system log, a 256 KB ring in RAM.
-- `crash.log`: when programs keep crashing, the log and kernel messages of the first such burst in a boot.
+- `logread` shows the system log: a ring buffer of 256 KB in RAM.
+- `crash.log`: if programs crash again and again, this file keeps the log and the kernel messages of the first such burst in a boot.
 
-State is stored in `/usr/data/discfw/` (UBIFS, mounted `sync`; FiiO's files there stay untouched). If the partition does not mount, a RAM disk is used and nothing is formatted.
+The player keeps its state in `/usr/data/discfw/`. This is UBIFS, mounted with `sync`. The FiiO files there do not change. If the partition does not mount, the player uses a RAM disk. It formats nothing.
 
 | Path | Content |
 |---|---|
-| `settings` | settings |
-| `state` | discsys state: volume per output and headset, codec per headset, … |
-| `wifi/` | Wi-Fi networks |
-| `bluetooth/`, `bluealsa/` | pairings, bluez-alsa state |
-| `ssh/` | host keys, `root/authorized_keys` |
-| `mpd/` | library database, playback state, playlists |
+| `settings` | the settings |
+| `state` | the discsys state: the volume for each output and each set of headphones, the codec for each set of headphones, … |
+| `wifi/` | the Wi-Fi networks |
+| `bluetooth/`, `bluealsa/` | the paired devices, the bluez-alsa state |
+| `ssh/` | the host keys, `root/authorized_keys` |
+| `mpd/` | the library database, the playback state, the playlists |
 | `eq/` | your EQ presets |
-| `hostname`, `TZ` | host name, time zone |
-| `clock` | last known time: saved at shutdown, after each NTP sync and every 10 minutes |
+| `hostname`, `TZ` | the host name, the time zone |
+| `clock` | the last known time. The player saves it at shutdown, after each NTP sync and every 10 minutes. |
 | `clock.log` | the clock decision of the last 20 boots |
-| `clock.rtc` | present when the RTC holds network time |
-| `mode.next`, `mode.default` | boot mode for the next boot (used once) or for every boot |
-| `boot/` | one-time test boot ([DEVELOPMENT.md](DEVELOPMENT.md#test-without-flashing)) |
+| `clock.rtc` | is present when the RTC holds the network time |
+| `mode.next`, `mode.default` | the boot mode for the next boot only, or for all boots |
+| `boot/` | a test boot that runs once ([DEVELOPMENT.md](DEVELOPMENT.md#test-without-flashing)) |

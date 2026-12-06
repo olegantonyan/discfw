@@ -3,22 +3,23 @@ Open firmware for the FiiO Snowsky Disc
 > [!WARNING]
 > discfw is in early development. You can always go back to FiiO's stock firmware over USB (see [Back to stock](#back-to-stock)). This project is not made, supported, endorsed or even tolerated by FiiO.
 
-discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. It is built from source with [Buildroot](https://buildroot.org/), focused on fundamentals: performance, bugfixes, functionality. It is entire userspace on top of FiiO's boot loader and Linux 4.4 kernel with an aim to replace those eventually.
+discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. [Buildroot](https://buildroot.org/) builds it from the source code. Its focus is on the fundamentals: performance, bug fixes and functions. discfw is all of the user space. It runs on FiiO's boot loader and Linux 4.4 kernel. A later goal is to replace these 2 parts too.
 
-Highlights:
+Primary features:
 
-- Music playback with [MPD](https://www.musicpd.org/): gapless, without annoying delay before a track starts.
-- Equalizer: AutoEQ presets, a 10-band graphic, a parametric. Preset per output, per headphone jack, per Bluetooth headset.
-- Longer battery life: consumes about 20% less power than stock ([why](docs/BATTERY.md)).
-- A new touch UI with optimized performace - fast and snappy even at 55k+ songs collection.
-- Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset; headphone battery level, buttons, absolute volume.
-- CUE sheets, even broken ones and old Windows encodings.
-- Lyrics from the card: synced LRC and plain text from tags.
-- USB storage mode, USB DAC mode, Bluetooth receiver mode, AirPlay 2 receiver mode, RTP receiver mode (PipeWire can stream to the player), S/PDIF output.
-- External USB DAC on the USB-C port: sound moves to it when it is plugged in, with the DAC's own volume control and its own EQ preset.
+- Music playback with [MPD](https://www.musicpd.org/): gapless, with no delay before a track starts.
+- Equalizer: AutoEQ presets, a 10-band graphic equalizer and a parametric equalizer. A different preset for each output, each headphone jack and each set of Bluetooth headphones.
+- Longer battery life: approximately 20% less power than the stock firmware ([why](docs/BATTERY.md)).
+- A new touch UI. It is fast, also with a collection of more than 55k songs.
+- Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC and Opus, with a codec for each set of headphones. The battery level, the buttons and the absolute volume of the headphones.
+- CUE sheets, also sheets with errors and sheets in old Windows encodings.
+- Lyrics from the microSD card: synced LRC, and plain text from tags.
+- Modes: USB storage, USB DAC, Bluetooth receiver, AirPlay 2 receiver and RTP receiver (a stream from PipeWire on a PC).
+- S/PDIF output.
+- External USB DAC on the USB-C port: when you connect it, the sound moves to it. It uses its own volume control and its own EQ preset.
 - Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) on the network can control the player.
-- mDNS: find the player on the network by name.
-- Battery indicator, configureable charge limit (can be skipped once), low-battery power-off, sleep timer, configurable buttons.
+- mDNS: find the player on the network by its name.
+- Battery indicator, a charge limit that you can change and skip 1 time, power-off at low battery, sleep timer, and settings for each button.
 
 | | | |
 |:---:|:---:|:---:|
@@ -35,79 +36,97 @@ Highlights:
 
 ## Goals
 
-1. **Performance.** The stock player waits in 1-second steps on a track change and powers the DAC down on pause. discfw keeps the DAC ready: a skip takes 30–50 ms at the same sample rate, about 300 ms when the rate changes. The UI is fast and snappy, optimized to handle large music collections. Optimized power consumption.
-2. **Stability**. Bluetooth connects on the first attempt. Playback doesn't randomly stop after the first track. Gapless is actually gapless. And other little bugs and annoyances fixed.
-3. **Functionality.** Improved folders navigation, playlists management, EQ presets per output device, Bluettooth codec per headset, multiple saved WiFi networks. The player packs some serious hardware and can do much more than stock firmware provides.
-4. **Open Source.** All source is here, easy to change and tinker. Some proprietary blobs remain and loaded from the player's recovery partition on boot (see [Blobs and stock firmware](#blobs-and-stock-firmware)).
-5. **Ulimately: the newest mainline Linux kernel and 100% open source.** A Linux 7.4 port almost works: [docs/MAINLINE.md](docs/MAINLINE.md). Replacing as many blobs as possible with open source drivers.
+1. **Performance.** At a track change, the stock firmware waits in steps of 1 second, and it powers down the DAC when you pause. discfw keeps the DAC ready. A skip takes 30–50 ms at the same sample rate, and approximately 300 ms when the rate changes. The UI is fast, also with large music collections. discfw uses less power.
+2. **Stability.** Bluetooth connects on the first try. Playback does not stop at random after the first track. Gapless playback has no gaps. Many other small bugs and problems are fixed.
+3. **Functions.** Better navigation in folders and better playlist management. An EQ preset for each output, a Bluetooth codec for each set of headphones, and many saved Wi-Fi networks. The hardware of the player is powerful. It can do much more than the stock firmware does.
+4. **Open source.** All the source code is in this repository, and it is easy to change. Some proprietary blobs remain. The player loads them from its recovery partition at boot. Refer to [Blobs and stock firmware](#blobs-and-stock-firmware).
+5. **Final goal: the newest mainline Linux kernel and 100% open source.** A Linux 7.4 port almost works: [docs/MAINLINE.md](docs/MAINLINE.md). The goal is to replace as many blobs as possible with open-source drivers.
 
 ## Install
 
-You need:
+You must have:
 
-- **A player with stock firmware V2.57.**. Update older players with FiiO's normal update first.
+- **A player with the stock firmware V2.57.** If the player has an older version, first update it with the usual FiiO update.
 - A PC with Linux, macOS or Windows.
 - A USB-C data cable.
 
-Steps:
+Procedure:
 
-1. Get the flasher and the image:
-   - `discfw-flasher`: Linux packages ([x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html); macOS and Windows from the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly);
-   - the image `discfw-DATE-COMMIT.squashfs` from the nightly release, or just let flasher download the latest image.
-2. Start `discfw-flasher`. Choose **Install discfw** and the image or click download latest.
-3. Put the player into **mask-ROM mode**: turn it off, hold **Volume Down**, plug in the USB cable, release after 3 seconds. The screen stays black.
-4. Writing takes 1–2 minutes. Do not unplug the cable.
-5. When it is done, unplug the cable and hold **Power** for about 6 seconds to power on the player.
+1. Get `discfw-flasher`:
+   - Linux: the packages for [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html).
+   - macOS and Windows: the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly).
+2. Get the image `discfw-DATE-COMMIT.squashfs` from the nightly release. Alternatively, the flasher can download the latest image.
+3. Start `discfw-flasher`.
+4. Choose **Install discfw**. Then choose the image, or click **Download latest**.
+5. Put the player into **mask-ROM mode**:
+   1. Turn off the player.
+   2. Hold **Volume Down**.
+   3. Connect the USB cable.
+   4. After 3 seconds, release **Volume Down**. The screen stays black.
+6. Wait for the write to complete. It takes 1–2 minutes. Do not disconnect the cable during the write.
+7. When the write is complete, disconnect the cable.
+8. To power on the player, hold **Power** for approximately 6 seconds.
 
-Alternatively, in a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`.
+You can also use a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`.
 
 USB access:
 
-- Linux: the package installs a udev rule. Without the package, the flasher offers to install it, or run it as root.
-- macOS: nothing to install.
-- Windows: the flasher offers to install Microsoft's WinUSB driver. This needs administrator rights.
+- Linux: the package installs a udev rule. Without the package, the flasher asks to install the rule. Alternatively, run the flasher as root.
+- macOS: you do not have to install anything.
+- Windows: the flasher asks to install Microsoft's WinUSB driver. For this, you must have administrator rights.
 
 ## Update
 
-The player must run discfw in Player mode. No mask-ROM mode needed. Start `discfw-flasher`, choose **Update discfw** and the new image. Or in a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image once, then writes only the changed blocks.
+The player must run discfw in Player mode. You do not have to use mask-ROM mode.
+
+1. Connect the player to the PC with the USB cable.
+2. Start `discfw-flasher`.
+3. Choose **Update discfw**.
+4. Choose the new image.
+
+You can also use a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image 1 time. Then it writes only the blocks that changed.
 
 ## Back to stock
 
-Start `discfw-flasher` and choose **Restore stock firmware**. Or in a terminal: `discfw-flasher restore-stock`. Then steps 3–5 of [Install](#install). The flasher downloads FiiO's V2.57 update file (105 MB, `fiio-firmware.fiio.net`), decrypts it, checks it by SHA-256 and writes FiiO's original root file system. Your stock settings stay. discfw's folder `/usr/data/discfw` stays too, and stock ignores it.
+1. Start `discfw-flasher`.
+2. Choose **Restore stock firmware**. You can also use a terminal: `discfw-flasher restore-stock`.
+3. Do steps 5–8 of [Install](#install).
+
+The flasher downloads FiiO's V2.57 update file (105 MB, from `fiio-firmware.fiio.net`). It decrypts the file and checks it by SHA-256. Then it writes FiiO's original root file system. Your stock settings stay. The discfw folder `/usr/data/discfw` also stays, and the stock firmware ignores it.
 
 ## Status
 
 | Feature | Stock V2.57 | discfw |
 |---|---|---|
-| Formats | MP3, FLAC, WAV, AIFF, ALAC, AAC, Ogg Vorbis, APE, WavPack, WMA | the same, plus Opus, MP2, MKA |
+| Formats | MP3, FLAC, WAV, AIFF, ALAC, AAC, Ogg Vorbis, APE, WavPack, WMA | the same, and Opus, MP2, MKA |
 | DSD (DSF, DFF), SACD ISO, DTS | yes | no |
-| CUE sheets | file or embedded | file or embedded, also broken sheets and old Windows encodings |
+| CUE sheets | file or embedded | file or embedded, also sheets with errors and old Windows encodings |
 | Track start, skip | in 1 s steps | 30–50 ms at the same rate |
-| Gapless | setting (glitched) | always |
+| Gapless | setting, with glitches | always |
 | ReplayGain | track, album | track, album, auto |
 | Play order, resume, play through folders | yes | yes |
-| Lyrics | LRC (file or tag), online lyrics | LRC, synced tags, plain text, RTF/HTML, album documents, many encodings; card only |
-| Covers | from the card, online | from the card |
-| Gain (H/L) | yes | no |
+| Lyrics | LRC (file or tag), online lyrics | LRC, synced tags, plain text, RTF and HTML, album documents, many encodings; from the microSD card only |
+| Covers | from the microSD card, online | from the microSD card |
+| Gain (high, low) | yes | no |
 | Filter, balance, DRE, volume limit | yes | yes |
-| Equalizer | 10 presets, 10 user presets with 10 bands | AutoEQ files, own presets with 20 parametric filters and 10 bands, a preset per output and per headset |
+| Equalizer | 10 presets, 10 user presets with 10 bands | AutoEQ files, your own presets with 20 parametric filters and 10 bands, a preset for each output and each set of headphones |
 | S/PDIF out (3.5 mm) | yes | yes |
-| External USB DAC | "USB AUDIO" mode | switches when plugged in, with the DAC's own volume and buttons |
+| External USB DAC | "USB AUDIO" mode | the output moves to it when you connect it; the DAC's own volume and buttons |
 | Library | songs, artists, albums, genres, favorites | songs, artists, albums, genres, composers, years, recently added, hi-res |
 | Search | no | yes |
-| Favorites | yes | no (playlists instead) |
-| Playlists | yes, M3U import and export | yes (MPD), no M3U files |
-| Delete files on the card | yes | no (the card is read-only) |
+| Favorites | yes | no; use playlists |
+| Playlists | yes, M3U import and export | yes, MPD playlists; no M3U files |
+| Delete files on the microSD card | yes | no; discfw mounts the card read-only |
 | Languages | 10 | English |
 | Now playing | cover, vinyl, minimal | no cover, static, rotating, vinyl; 9 accent colors |
 | Lock screen | 5 themes, own image | time, date, song, cover, battery |
 | Font size, rotation, brightness | yes | yes |
-| Buttons | volume keys: volume or track, per press type | every button, press type and screen state |
-| Charge limit | 80 % | 50–100 %, skip once; charge current, temperature limit |
-| Power profiles | no | saver, balanced, performance, custom: timeouts, idle power-off, Wi-Fi, Bluetooth and DAC off when unused |
+| Buttons | volume buttons: volume or track, for each push type | each button, push type and screen state |
+| Charge limit | 80 % | 50–100 %, skip 1 time; charge current, temperature limit |
+| Power profiles | no | saver, balanced, performance, custom: timeouts, idle power-off, Wi-Fi, Bluetooth and DAC off when not in use |
 | Sleep timer, idle power-off, low-battery power-off | yes | yes |
-| Bluetooth headphones: codecs | SBC, AAC, LDAC | SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset |
-| Bluetooth: absolute volume, headphone buttons | yes | yes (absolute volume is a setting) |
+| Bluetooth headphones: codecs | SBC, AAC, LDAC | SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec for each set of headphones |
+| Bluetooth: absolute volume, headphone buttons | yes | yes; absolute volume is a setting |
 | Bluetooth: headphone battery | no | yes |
 | Bluetooth receiver (phone → player) | SBC, AAC, LDAC | SBC, AAC, aptX, aptX HD |
 | USB storage | yes | yes |
@@ -117,8 +136,8 @@ Start `discfw-flasher` and choose **Restore stock firmware**. Or in a terminal: 
 | DLNA, Roon Ready, QPlay | yes | no |
 | Phone app | FiiO Control | any [MPD client](https://musicpd.org/clients) |
 | SSH, SFTP | no | yes |
-| Date and time | by hand, NTP, time zone from the IP address | by hand, NTP, time zone list |
-| Firmware update | online or from the card | over USB (flasher app) |
+| Date and time | manual, NTP, time zone from the IP address | manual, NTP, time zone list |
+| Firmware update | online or from the microSD card | over USB (flasher app) |
 | Reset | factory reset | reset all settings |
 | Root shell, own scripts | no | yes |
 
@@ -135,56 +154,61 @@ flowchart TD
     loader -. "mtd5 asks for recovery" .-> recovery["FiiO recovery system<br/>(mtd3, mtd4)"]
     loader --> kernel["FiiO Linux 4.4 kernel (mtd1)<br/>mounts the discfw image (mtd2)<br/>read-only as /"]
     kernel --> linuxrc["/linuxrc"]
-    linuxrc -. "trial image set<br/>by disc-update" .-> trial["boots the trial image<br/>from mtd7, once"]
+    linuxrc -. "trial image set<br/>by disc-update" .-> trial["boots the trial image<br/>from mtd7, 1 time"]
     linuxrc --> init["BusyBox init"]
     trial --> init
-    init --> rcs["Start scripts<br/>/etc/init.d/S*, one after another"]
-    rcs --> services["Services<br/>init restarts any that stops"]
-    services --> ui(["The UI is on screen,<br/>about 5 s after the kernel starts"])
+    init --> rcs["Start scripts<br/>/etc/init.d/S*, in sequence"]
+    rcs --> services["Services<br/>init restarts each service that stops"]
+    services --> ui(["The UI is on the screen<br/>approximately 5 s after the kernel starts"])
 ```
 
-More details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#design).
+For more information, refer to [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#design).
 
 ## Blobs and stock firmware
 
-discfw is built from source, except these parts from FiiO:
+discfw is built from source code. These parts from FiiO are the exceptions:
 
-- **On the player, never written by discfw:** the boot loader (`mtd0`), FiiO's Linux 4.4.94 kernel (`mtd1`), the recovery system (`mtd3`, `mtd4`).
-- **Read at boot from the recovery system (`mtd4`, FiiO firmware V2.57), not included in the image:** 4 kernel modules (SD card, Wi-Fi, helpers), the Broadcom Wi-Fi firmware and board calibration, the Bluetooth patch file. discfw checks each file by SHA-256 before it loads it. The installers write discfw only to a player whose recovery system is FiiO's V2.57.
+- **Parts on the player that discfw never writes:** the boot loader (`mtd0`), FiiO's Linux 4.4.94 kernel (`mtd1`) and the recovery system (`mtd3`, `mtd4`).
+- **Parts that discfw reads at boot from the recovery system (`mtd4`, FiiO firmware V2.57):**
+  - 4 kernel modules: microSD card, Wi-Fi and helpers.
+  - The Broadcom Wi-Fi firmware and board calibration.
+  - The Bluetooth patch file.
 
-The kernel and the modules are GPL, but FiiO has not published their source [yet](https://www.head-fi.org/threads/echoes-of-time-snowsky-disc-pure-audio-player-is-officially-released.979352/page-22#post-19294162). The radio firmware is closed Broadcom code.
+  The image does not contain these parts. discfw checks each file by SHA-256 before it loads it. The installers write discfw only to a player that has FiiO's V2.57 recovery system.
+
+The kernel and the modules are GPL, but their source code is not available from FiiO [at this time](https://www.head-fi.org/threads/echoes-of-time-snowsky-disc-pure-audio-player-is-officially-released.979352/page-22#post-19294162). The radio firmware is closed-source code from Broadcom.
 
 ## diskOS and discfw
 
-[diskOS](https://github.com/b0hemia/diskOS) is another open project for the same player. Without it, discfw would not exist. Thanks to the diskOS authors for:
+[diskOS](https://github.com/b0hemia/diskOS) is a different open project for the same player. Without diskOS, discfw is not possible. Thanks to the diskOS authors for:
 
-- the mask-ROM flash chain: `usbboot`, the GPL SPL that starts the RAM, the NAND writer, and the V2.57 check before any write. The flasher app uses the SPL; the scripts (`scripts/disc-flash`) use all of it unchanged;
-- the list of official FiiO update files and their hashes, the first hardware notes, and the diskOS Dev image, which gave the first root shell on this player.
+- The mask-ROM write chain: `usbboot`, the GPL SPL that starts the RAM, the NAND writer, and the V2.57 check before each write. The flasher app uses the SPL. The scripts (`scripts/disc-flash`) use all of the chain without changes.
+- The list of official FiiO update files and their hashes, the first hardware notes, and the diskOS Dev image. This image gave the first root shell on this player.
 
 | | diskOS | discfw |
 |---|---|---|
 | Kernel | FiiO stock 4.4 | FiiO stock 4.4 (goal: mainline 7.4) |
-| Root file system | FiiO stock, plus a small patch | own, built from source with Buildroot |
+| Root file system | FiiO stock, with a small patch | its own, built from source code with Buildroot |
 | Player engine | FiiO's stock `mq_player` | MPD |
 | UI | new UI (replaces `mq_ui`) | new UI (`discui`) |
 | Writes | only `mtd2`, with the V2.57 check | the same, with its own writer (flasher app) or the diskOS writer (scripts) |
-| Notable features | own library database, AirPlay receiver, Cast and AirPlay sending, Last.fm, themes, signed app updates | MPD library, SSH and SFTP, MPD over the network, root shell, charge limit |
+| Notable features | its own library database, AirPlay receiver, Cast and AirPlay sender, Last.fm, themes, signed app updates | MPD library, SSH and SFTP, MPD over the network, root shell, charge limit |
 | Installer | GUI and CLI for Linux, macOS, Windows | the same (flasher app); scripts for developers |
 
-Both keep FiiO's kernel and write only `mtd2`, so both go back to stock the same way. diskOS keeps as much of the stock system as it can, including FiiO's audio engine. discfw replaces the whole user space, the audio engine too, for control over latency and behavior and for features stock cannot have.
+The 2 projects keep FiiO's kernel and write only `mtd2`. Thus, you go back to the stock firmware in the same way from each of them. diskOS keeps as much of the stock system as possible, also FiiO's audio engine. discfw replaces all of the user space, also the audio engine. This gives control of latency and behavior, and features that the stock firmware cannot have.
 
 ## Documentation
 
-- [docs/USAGE.md](docs/USAGE.md): UI, buttons, settings, Wi-Fi, Bluetooth, SSH, MPD, USB modes, battery, commands.
-- [docs/HARDWARE.md](docs/HARDWARE.md): chips, buses, pins, NAND, boot chain, mask-ROM mode.
-- [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md): how discfw uses the stock kernel, kernel bugs and workarounds, the blob list.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): build, flashing with scripts, source layout, flash partitions, design, testing without flashing, PC build, device tests, roadmap.
-- [docs/BATTERY.md](docs/BATTERY.md): battery current, stock vs discfw, and why stock draws more.
-- [docs/MAINLINE.md](docs/MAINLINE.md): the parked Linux 7.4 port on branch `kernel-74`.
-- [flasher-app/README.md](flasher-app/README.md): `discfw-flasher`, the desktop flasher, and its mask-ROM writer.
+- [docs/USAGE.md](docs/USAGE.md): the UI, buttons, settings, Wi-Fi, Bluetooth, SSH, MPD, USB modes, battery and commands.
+- [docs/HARDWARE.md](docs/HARDWARE.md): the chips, buses, pins, NAND, boot chain and mask-ROM mode.
+- [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md): how discfw uses the stock kernel, the kernel bugs and their workarounds, and the blob list.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): the build, the write with scripts, the source layout, the flash partitions and the design. Also: tests without a write to the NAND, the PC build, tests on the player, and the roadmap.
+- [docs/BATTERY.md](docs/BATTERY.md): the battery current of the stock firmware and of discfw, and why the stock firmware uses more current.
+- [docs/MAINLINE.md](docs/MAINLINE.md): the parked Linux 7.4 port on the branch `kernel-74`.
+- [flasher-app/README.md](flasher-app/README.md): `discfw-flasher`, the flasher app for the PC, and its mask-ROM writer.
 
 ## License
 
-discfw's own files are under the GNU General Public License v3.0 or later ([LICENSE](LICENSE)). The patches in `patches/` follow the licenses of the projects they patch. Downloaded parts keep their own licenses; `make br-legal-info` lists them.
+The files of discfw are under the GNU General Public License v3.0 or later ([LICENSE](LICENSE)). Each patch in `patches/` has the license of the project that it changes. Downloaded parts keep their own licenses. `make br-legal-info` lists them.
 
-Bug reports and pull requests are welcome. Please test changes on a real player and say how you tested. `scripts/host-test --container` runs the unit, UI and crawl tests on a PC, as CI does ([DEVELOPMENT.md](docs/DEVELOPMENT.md#pc-tests)).
+Bug reports and pull requests are welcome. Do a test of each change on a real player, and tell us how you did the test. `scripts/host-test --container` runs the unit, UI and crawl tests on a PC, the same as CI ([DEVELOPMENT.md](docs/DEVELOPMENT.md#pc-tests)).
