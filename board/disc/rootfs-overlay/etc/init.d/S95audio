@@ -1,6 +1,22 @@
 #!/bin/sh
-# Shutdown: pause (position kept) and let MPD write its state.
-[ "$1" = stop ] || exit 0
-timeout 3 mpc -q -h /run/mpd.sock pause 2>/dev/null
-killall mpd 2>/dev/null
-for i in $(seq 1 30); do pidof mpd > /dev/null || break; sleep 0.1; done
+# I2S3 (CS43131 pair) takes DMA3 (hw:0,3): LO3_MUX <- LI11; S/PDIF out takes DMA4 (hw:0,4): LO2_MUX <- LI12. Both
+# stay set, as stock mq_player leaves them. Linux 7.4: the DACs are PCM 0 of the ASoC card (no S/PDIF yet), and the codec
+# driver powers them down 5 s after a stream.
+# Shutdown: pause (position kept), let MPD write its state, stop the USB DAC, AirPlay and RTP bridges, power the DAC down.
+case "$1" in
+start)
+	if [ "$(uname -r)" = 4.4.94 ]; then
+		amixer -q -c 0 cset name=LO3_MUX LI11
+		amixer -q -c 0 cset name=LO2_MUX LI12
+	else
+		sed 's/"hw:0,3"/"hw:0,0"/' /etc/asound.conf > /run/asound.conf && mount --bind /run/asound.conf /etc/asound.conf
+		for f in /sys/bus/i2c/drivers/cs43130/*/power/autosuspend_delay_ms; do [ -e "$f" ] && echo 5000 > "$f"; done
+	fi
+	;;
+stop)
+	timeout 3 mpc -q -h /run/mpd.sock pause 2>/dev/null
+	killall mpd discuac shairport-sync discrtp 2>/dev/null
+	for i in $(seq 1 30); do pidof mpd discuac shairport-sync discrtp > /dev/null || break; sleep 0.1; done
+	timeout 3 discctl off >/dev/null 2>&1
+	;;
+esac

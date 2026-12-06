@@ -9,7 +9,7 @@ DISC_LINUX_SOURCE = linux-$(DISC_LINUX_VERSION).tar.gz
 DISC_LINUX_SITE = https://git.kernel.org/torvalds/t
 DISC_LINUX_LICENSE = GPL-2.0
 DISC_LINUX_LICENSE_FILES = COPYING
-DISC_LINUX_DEPENDENCIES = busybox disc-radio-firmware disc-stock-blobs discjump host-bison host-flex host-libopenssl
+DISC_LINUX_DEPENDENCIES = busybox disc-radio-firmware discjump host-bison host-flex host-libopenssl
 DISC_LINUX_BOARD = $(BR2_EXTERNAL_DISC_PATH)/board/disc
 DISC_LINUX_TARGET = $(TARGET_DIR)/usr/lib/discfw/kernel
 

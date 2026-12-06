@@ -1,0 +1,445 @@
+#!/bin/sh
+# Folder and library playback regression test on the host: a real MPD (null output) and the headless discui, driven
+# through its debug socket. Covers start track, rejected files, play through folders (chain, stale state, wrap, stop),
+# recursive order, shuffle, CUE sheets, the Library Songs, Hi-res and Recently added menus, Add to playlist, the
+# order of a playlist created from a folder (lib.playlist_sort), tapping the playing song in each list, and the first
+# frame not waiting for MPD's database load. Needs mpd, mpc, socat, ffmpeg, python3.
+# Usage: scripts/host-foldertest
+set -e
+TOP=$(cd "$(dirname "$0")/.." && pwd)
+UI=$TOP/output/${HOST_OUT_NAME:-host-discfw}/src/discui/discui
+[ -x "$UI" ] || "$TOP/scripts/host-build" discui >/dev/null
+W=$(mktemp -d)
+R=$(mktemp -d -p "${XDG_RUNTIME_DIR:-/tmp}" dft.XXXX)
+M=$W/music
+pass=0
+fail=0
+skip=0
+uipid=
+
+cleanup() {
+	[ -n "$uipid" ] && kill "$uipid" 2>/dev/null
+	mpd --kill "$W/mpd.conf" 2>/dev/null || true
+	rm -rf "$W" "$R"
+}
+trap cleanup EXIT INT TERM
+
+m() { mpc -q -h "$R/mpd.sock" "$@"; }
+q() { mpc -h "$R/mpd.sock" -f %file% playlist | tr '\n' ' ' | sed 's/ $//'; }
+cur() { mpc -h "$R/mpd.sock" -f %file% current; }
+ui() { printf '%s\n' "$*" | socat -t3 - "UNIX-CONNECT:$R/discui.sock" >/dev/null; sleep 0.4; }
+tapt() {
+	i=0
+	until printf 'tapt %s 0\n' "$(printf %s "$1" | sed 's/ /%20/g')" | socat -t3 - "UNIX-CONNECT:$R/discui.sock" | grep -q '^ok' || [ $i -ge 20 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+	sleep 0.4
+}
+check_soon() {
+	i=0
+	while [ "$($2)" != "$3" ] && [ $i -lt 20 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+	check "$1" "$($2)" "$3"
+}
+check() {
+	if [ "$2" = "$3" ]; then
+		pass=$((pass + 1))
+		echo "PASS $1"
+	else
+		fail=$((fail + 1))
+		echo "FAIL $1"
+		echo "  got:  $2"
+		echo "  want: $3"
+	fi
+}
+cue_check() {
+	if [ "${DISC_PATCHED_MPD:-}" = 1 ]; then
+		check "$@"
+	else
+		skip=$((skip + 1))
+		echo "SKIP $1 (needs MPD with the discfw patches, DISC_PATCHED_MPD=1)"
+	fi
+}
+wait_cur() {
+	i=0
+	while [ "$(cur)" != "$1" ] && [ $i -lt 40 ]; do
+		sleep 0.25
+		i=$((i + 1))
+	done
+}
+tone() {
+	f=$1
+	d=${2:-1.5}
+	shift $(($# < 2 ? $# : 2))
+	mkdir -p "$(dirname "$M/$f")"
+	ffmpeg -nostdin -loglevel error -f lavfi -i "sine=frequency=440:duration=$d" -ac 2 "$@" -c:a flac "$M/$f"
+}
+
+for f in A/1 A/2 A/10 B/1 B/2 C/x C/y D/D1/1 D/D2/1 E/1 F/1 G/1 H/1 I/1 J/1 R/r1 R/r2 R/s2/1 R/s10/1 Z/1; do
+	tone "$f.flac"
+done
+for i in 1 2 3 4 5 6 7 8; do tone "S/$i.flac" 30; done
+tone HR/1.flac 1.5 -ar 96000 -sample_fmt s32
+mkdir -p "$M/P"
+i=0
+while [ $i -lt 2100 ]; do
+	cp "$M/A/1.flac" "$M/P/p$i.flac"
+	i=$((i + 1))
+done
+printf 'not audio' > "$M/C/bad.wv"
+
+sheet() {
+	printf 'PERFORMER "Kay"\nTITLE "%s"\nFILE "%s" WAVE\n' "$2" "$1"
+	printf '  TRACK 01 AUDIO\n    TITLE "Kilo One"\n    INDEX 01 00:00:00\n'
+	printf '  TRACK 02 AUDIO\n    TITLE "Kilo Two"\n    INDEX 01 00:03:00\n'
+	printf '  TRACK 03 AUDIO\n    TITLE "Kilo Three"\n    INDEX 01 00:06:00\n'
+}
+cue_folders() {
+	tone K/album.flac 9
+	sheet album.wav Kilo > "$M/K/album.cue"
+	tone T/t1.flac
+	tone T/sub/album.flac 9
+	sheet album.flac Tango > "$M/T/sub/album.cue"
+	mkdir -p "$M/N"
+	ffmpeg -nostdin -loglevel error -f lavfi -i anullsrc=r=44100:cl=stereo -t 610 -metadata "CUESHEET=$(sheet img.flac November)" \
+		-c:a flac "$M/N/img.flac"
+}
+
+mkdir -p "$W/data/mpd/playlists"
+cat > "$W/mpd.conf" <<EOF
+music_directory "$M"
+playlist_directory "$W/data/mpd/playlists"
+database {
+	plugin "simple"
+	path "$W/data/mpd/database"
+	compress "no"
+}
+pid_file "$R/mpd.pid"
+bind_to_address "$R/mpd.sock"
+log_file "$W/mpd.log"
+auto_update "no"
+playlist_plugin {
+	name "cue"
+	charset "auto"
+}
+playlist_plugin {
+	name "embcue"
+	as_directory "yes"
+}
+playlist_plugin {
+	name "flac"
+	as_directory "yes"
+}
+audio_output {
+	type "null"
+	name "null"
+	sync "yes"
+}
+EOF
+python3 -I -c 'import socket, sys, time; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(64); time.sleep(60)' "$R/mpd.sock" &
+silentpid=$!
+while [ ! -S "$R/mpd.sock" ]; do sleep 0.05; done
+: > "$W/data/settings"
+DISC_RUN_DIR=$R DISC_DATA_DIR=$W/data DISC_MUSIC_ROOT=$M DISCUI_ROTATE=0 ASAN_OPTIONS=detect_leaks=0 "$UI" --host >> "$W/discui.log" 2>&1 &
+uipid=$!
+i=0
+while ! grep -q first-frame "$R/boot.log" 2>/dev/null && [ $i -lt 30 ]; do
+	sleep 0.05
+	i=$((i + 1))
+done
+check "first frame within 1.5 s while MPD loads (socket open, no greeting)" "$(grep -c first-frame "$R/boot.log" 2>/dev/null)" 1
+kill "$silentpid"
+wait "$silentpid" 2>/dev/null || true
+rm -f "$R/mpd.sock"
+mpd "$W/mpd.conf" 2>/dev/null
+mpdup() { printf 'state\n' | socat -t3 - "UNIX-CONNECT:$R/discui.sock" 2>/dev/null | grep -o ' mpd=[01]' | cut -d= -f2; }
+i=0
+while [ "$(mpdup)" != 1 ] && [ $i -lt 30 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+check "discui connects once MPD is up" "$(mpdup)" 1
+kill "$uipid" && wait "$uipid" 2>/dev/null || true
+uipid=
+m update --wait
+sleep 1.1
+tone L/1.flac 1.5 -metadata album=Alb -metadata album_artist=X -metadata track=1
+tone L/2.flac 1.5 -metadata album=Alb -metadata album_artist=X -metadata track=2
+m update --wait L
+cue_folders
+sleep 1.1
+m update --wait
+tone R/s3/1.flac
+
+start_ui() {
+	[ -n "$uipid" ] && kill "$uipid" && wait "$uipid" 2>/dev/null || true
+	printf '%s\n' "$@" > "$W/data/settings"
+	rm -f "$R/discui.starts" "$R/discui.sock"
+	DISC_RUN_DIR=$R DISC_DATA_DIR=$W/data DISC_MUSIC_ROOT=$M DISCUI_ROTATE=0 ASAN_OPTIONS=detect_leaks=0 \
+		"$UI" --host >> "$W/discui.log" 2>&1 &
+	uipid=$!
+	i=0
+	while [ "$(mpdup)" != 1 ] && [ $i -lt 100 ]; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+	sleep 1
+}
+row() { echo $((86 + 48 * $1)); }
+play_row() {
+	m stop
+	m clear
+	ui folder "$M/$1"
+	ui tap 180 "$(row "$2")"
+	sleep 0.6
+}
+
+start_ui play.order=seq play.through_folders=1 play.recursive=0
+
+play_row A 2
+check "start track" "$(cur)" "A/10.flac"
+check "next folder queued on the last track" "$(q)" "A/1.flac A/2.flac A/10.flac B/1.flac B/2.flac"
+wait_cur B/1.flac
+sleep 0.5
+check "crossing trims the played folder" "$(q)" "B/1.flac B/2.flac"
+
+play_row A 2
+play_row C 2
+check "rejected file: no duplicates, tapped track plays" "$(cur)" "C/y.flac"
+check "a new folder after a pending crossing still continues" "$(q)" "C/x.flac C/y.flac D/D1/1.flac"
+wait_cur D/D1/1.flac
+sleep 0.5
+check "folder without files: into its first subfolder" "$(q)" "D/D1/1.flac D/D2/1.flac"
+wait_cur D/D2/1.flac
+sleep 0.5
+check "chain continues" "$(q)" "D/D2/1.flac E/1.flac"
+
+play_row Z 0
+check "end of card wraps in Sequential" "$(q)" "Z/1.flac A/1.flac A/2.flac A/10.flac"
+
+start_ui play.order=noloop play.through_folders=1 play.recursive=0
+play_row Z 0
+sleep 2.5
+check "end of card stops in Sequential, no loop" "$(q) $(mpc -h "$R/mpd.sock" status | grep -c playing)" "Z/1.flac 0"
+
+start_ui play.order=seq play.through_folders=0 play.recursive=0
+play_row B 1
+check "setting off: folder only" "$(q)" "B/1.flac B/2.flac"
+
+start_ui play.order=seq play.through_folders=1 play.recursive=1
+m stop
+m clear
+ui folder "$M/R"
+ui tap 180 41
+ui tap 180 87
+check "recursive order: files, then subfolders in natural order, unscanned included" "$(q)" \
+	"R/r1.flac R/r2.flac R/s2/1.flac $R/sdfile/R/s3/1.flac R/s10/1.flac"
+
+start_ui play.order=seq play.through_folders=0 play.recursive=0
+play_row K 1
+cue_check "CUE: tracks replace the image, FILE .wav finds album.flac" "$(cur) $(q)" \
+	"K/album.cue/track0002 K/album.cue/track0001 K/album.cue/track0002 K/album.cue/track0003"
+play_row N 0
+cue_check "embedded CUE sheet" "$(q)" "N/img.flac.cue/track0001 N/img.flac.cue/track0002 N/img.flac.cue/track0003"
+
+start_ui play.order=seq play.through_folders=0 play.recursive=1
+m stop
+m clear
+ui folder "$M/T"
+ui tap 180 41
+ui tap 180 87
+check "recursive: CUE tracks in a subfolder" "$(q)" \
+	"T/t1.flac T/sub/album.cue/track0001 T/sub/album.cue/track0002 T/sub/album.cue/track0003"
+
+firsts=
+for i in 1 2 3 4 5 6; do
+	m stop
+	m clear
+	ui folder "$M/S"
+	ui tap 180 41
+	ui tap 180 139
+	firsts="$firsts $(cur)"
+done
+check "shuffle starts at a random track" "$(echo "$firsts" | tr ' ' '\n' | grep -v '^$' | sort -u | wc -l | tr -d ' ' | sed 's/^[2-9]$/varied/')" varied
+check "shuffle sets random" "$(mpc -h "$R/mpd.sock" status | grep -o 'random: on')" "random: on"
+
+lib_row() { echo $((88 + 52 * $1)); }
+lib_scroll() {
+	ui swipe 180 330 180 80 600
+	sleep 1.5
+}
+lib_menu() {
+	ui hold 180 "$1"
+	sleep 0.8
+	ui tap 180 "$(lib_row "$2")"
+	sleep 0.6
+}
+qn() { mpc -h "$R/mpd.sock" playlist | wc -l | tr -d ' '; }
+all=$(mpc -h "$R/mpd.sock" listall | wc -l | tr -d ' ')
+
+start_ui play.order=seq
+m clear
+ui goto library
+ui tap 180 "$(lib_row 3)"
+ui tap 180 "$(lib_row 0)"
+sleep 0.6
+check "Songs: Shuffle all queues every song" "$(qn) $(mpc -h "$R/mpd.sock" status | grep -o 'random: on')" "$all random: on"
+
+start_ui play.order=seq
+m clear
+ui goto library
+ui tap 180 "$(lib_row 3)"
+ui tap 180 "$(lib_row 1)"
+sleep 0.6
+check "Songs: tapped song plays, queue in title order" "$(cur) $(q | cut -d' ' -f1-3) $(qn)" "A/1.flac A/1.flac B/1.flac D/D1/1.flac $all"
+
+start_ui play.order=seq
+m clear
+ui goto library
+lib_menu "$(lib_row 3)" 1
+check "hold Songs: Shuffle" "$(qn) $(mpc -h "$R/mpd.sock" status | grep -o 'random: on')" "$all random: on"
+
+start_ui play.order=seq
+m clear
+ui goto library
+lib_scroll
+lib_menu 134 0
+check "hold Hi-res: Play, each song once" "$(q)" "HR/1.flac"
+
+start_ui play.order=seq
+m clear
+ui goto library
+lib_scroll
+lib_menu 85 0
+cue_check "hold Recently added: Play in album order, newer CUE albums first" \
+	"$(q | grep -o 'K/album.cue/track0001 K/album.cue/track0002 K/album.cue/track0003') $(q | grep -o 'L/1.flac L/2.flac$') $(q | wc -w)" \
+	"K/album.cue/track0001 K/album.cue/track0002 K/album.cue/track0003 L/1.flac L/2.flac 11"
+
+start_ui play.order=seq
+printf 'A/1.flac\n' > "$W/data/mpd/playlists/T.m3u"
+ui goto library
+sleep 1
+ui hold 180 "$(lib_row 3)"
+sleep 1.5
+ui tap 180 "$(lib_row 3)"
+sleep 0.6
+ui tap 180 "$(lib_row 1)"
+sleep 1
+pl() { mpc -h "$R/mpd.sock" -f %file% playlist T; }
+check "hold Songs: Add to playlist appends every song in one write" "$(pl | wc -l | tr -d ' ') $(pl | head -2 | tr '\n' ' ')" "$((all + 1)) A/1.flac A/1.flac "
+
+texts() { printf 'dump\n' | socat -t5 - "UNIX-CONNECT:$R/discui.sock" | sed -n 's/.* text=\(..*\)$/\1/p' | tr '\n' '|'; }
+
+start_ui pl.group=folder
+m clear
+m add A
+ui goto queue
+sleep 0.5
+check "queue: small queue keeps folder headers" "$(texts | grep -o '|A|1.flac|')" "|A|1.flac|"
+
+start_ui pl.group=folder
+m clear
+m add P
+m add A
+ui goto queue
+sleep 0.5
+check "queue over 2000 songs: flat, first page loaded" "$(texts | grep -o 'Queue|p0.flac|')" "Queue|p0.flac|"
+m play 2101
+ui back
+ui goto queue
+sleep 0.5
+check "queue over 2000 songs: opens at the current song, its page loaded" "$(texts | grep -o '|10.flac|')" "|10.flac|"
+
+tone TG/a.flac 1.5 -metadata disc=1 -metadata track=2
+tone TG/b.flac 1.5 -metadata disc=1 -metadata track=1
+tone TG/c.flac 1.5 -metadata disc=2 -metadata track=1
+tone TG/d.flac 1.5 -metadata disc=1 -metadata track=3
+m update --wait TG
+tgpl() { mpc -h "$R/mpd.sock" -f %file% playlist TG 2>/dev/null | tr '\n' ' '; }
+create_tg() {
+	rm -f "$W/data/mpd/playlists/TG.m3u"
+	ui folder "$M/TG"
+	ui tap 180 41
+	tapt "Create playlist"
+}
+start_ui lib.playlist_sort=folder
+create_tg
+check_soon "Create playlist, lib.playlist_sort=folder: folder order" tgpl "TG/a.flac TG/b.flac TG/c.flac TG/d.flac "
+start_ui lib.playlist_sort=tags
+create_tg
+check_soon "Create playlist, lib.playlist_sort=tags: disc and track order" tgpl "TG/b.flac TG/a.flac TG/d.flac TG/c.flac "
+
+navs() { printf 'state\n' | socat -t3 - "UNIX-CONNECT:$R/discui.sock" | grep -o 'nav=[^ ]*' | cut -d= -f2; }
+ms() { printf 'status\nclose\n' | socat -t2 - "UNIX-CONNECT:$R/mpd.sock" | sed -n "s/^$1: //p"; }
+since() { awk -v e="$(ms elapsed)" -v m="$1" 'BEGIN { print (e >= m ? "kept" : "from-start") }'; }
+
+start_ui play.order=seq play.through_folders=0 play.recursive=0 pl.group=none
+play_row S 1
+sleep 2
+v=$(ms playlist)
+ui back
+ui tap 180 "$(row 1)"
+check "Folders: tap the playing song opens Now playing, no reload or restart" "$(navs) $(cur) $(ms playlist) $(since 2)" \
+	"home>folders>nowplaying S/2.flac $v kept"
+m pause
+ui back
+ui tap 180 "$(row 1)"
+check "Folders: tap the paused song resumes it" "$(navs) $(ms state) $(ms playlist) $(since 2)" "home>folders>nowplaying play $v kept"
+ui home
+ui goto nowplaying
+ui tap 52 150
+ui tap 180 "$(lib_row 1)"
+check "Queue from Now playing: tap the playing song goes back" "$(navs) $(cur) $(since 2)" "home>nowplaying S/2.flac kept"
+ui goto queue
+ui tap 180 "$(lib_row 1)"
+check "Queue: tap the playing song opens Now playing" "$(navs) $(cur) $(since 2)" "home>queue>nowplaying S/2.flac kept"
+ui back
+ui tap 180 "$(lib_row 2)"
+check "Queue: tap another song plays it from the start" "$(navs) $(cur) $(since 2)" "home>queue S/3.flac from-start"
+
+start_ui play.order=seq
+m clear
+ui goto library
+ui tap 180 "$(lib_row 3)"
+ui tap 180 "$(lib_row 1)"
+wait_cur A/1.flac
+m pause
+v=$(ms playlist)
+ui back
+ui tap 180 "$(lib_row 1)"
+check "Library: tap the paused song resumes it in Now playing, no reload" "$(navs) $(cur) $(ms playlist) $(ms state)" \
+	"home>library>nowplaying A/1.flac $v play"
+
+rm -f "$W/data/mpd/playlists/"*.m3u
+printf 'S/1.flac\nS/2.flac\nS/3.flac\n' > "$W/data/mpd/playlists/SL.m3u"
+start_ui play.order=seq pl.group=none
+m clear
+ui goto playlists
+ui tap 180 "$(lib_row 0)"
+ui tap 180 "$(lib_row 1)"
+wait_cur S/2.flac
+sleep 2
+v=$(ms playlist)
+ui back
+ui tap 180 "$(lib_row 1)"
+check "Playlist: tap the playing song opens Now playing, no reload or restart" "$(navs) $(cur) $(ms playlist) $(since 2)" \
+	"home>playlists>playlist>nowplaying S/2.flac $v kept"
+
+start_ui play.order=seq pl.group=folder
+m clear
+ui goto playlists
+ui tap 180 "$(lib_row 0)"
+lib_menu "$(lib_row 3)" 0
+wait_cur S/3.flac
+check "Playlist grouped: hold, Play from here plays the held song" "$(cur)" "S/3.flac"
+
+if grep -qE "ERROR: AddressSanitizer|runtime error" "$W/discui.log"; then
+	fail=$((fail + 1))
+	echo "FAIL sanitizers"
+	grep -E "ERROR: AddressSanitizer|runtime error" "$W/discui.log" | head -5
+fi
+echo "$pass passed, $fail failed, $skip skipped"
+[ "$fail" = 0 ]

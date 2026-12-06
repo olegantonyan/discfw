@@ -1,7 +1,0 @@
-config BR2_PACKAGE_DISC_STOCK_BLOBS
-	bool "disc-stock-blobs"
-	help
-	  From FiiO's official V2.57 OTA (downloaded, decrypted, sha256
-	  checked): the AP6212 Wi-Fi calibration and Bluetooth patch, and
-	  the stock kernel (xImage) for disc-flash's checks. Nothing of it
-	  is kept in this tree.

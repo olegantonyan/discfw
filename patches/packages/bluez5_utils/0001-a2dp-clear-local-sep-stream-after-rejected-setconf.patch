@@ -1,0 +1,28 @@
+From: discfw
+Subject: [PATCH] a2dp: clear the local SEP stream after a rejected SetConfiguration
+
+endpoint_setconf_ind() stores the stream in the a2dp_sep before asking the
+endpoint; when the endpoint rejects it, avdtp frees the stream but
+a2dp_sep->stream keeps pointing at it. A later SetConfiguration (codec
+switch) on that local SEP from another session then fails with EBUSY
+"Device or resource busy". Upstream fix: ef54133 "a2dp: Fix UAF after
+rejected SetConfiguration".
+---
+--- a/profiles/audio/a2dp.c
++++ b/profiles/audio/a2dp.c
+@@ -591,9 +591,15 @@
+ 	}
+ 
+ done:
++	if (setup->err && setup->sep->stream == setup->stream)
++		setup->sep->stream = NULL;
++
+ 	if (setup->setconf_cb)
+ 		setup->setconf_cb(setup->session, setup->stream, setup->err);
+ 
++	if (setup->err)
++		setup->stream = NULL;
++
+ 	finalize_config(setup);
+ 
+ 	setup_error_set(setup, NULL);

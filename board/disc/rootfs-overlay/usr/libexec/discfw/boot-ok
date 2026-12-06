@@ -1,5 +1,6 @@
 #!/bin/sh
 # Started through /linuxrc and discjump: a system that has run for 30 s, or shuts down in order ("now"), counts as a good boot.
+[ "$(uname -r)" = 4.4.94 ] && exit 0
 [ "$1" = now ] || sleep 30
 rm -f /usr/data/discfw/boot/linux-trying /usr/data/discfw/boot/linux-failed
 sync

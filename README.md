@@ -1,132 +1,193 @@
-# discfw — Snowsky Disc firmware (Buildroot external tree)
+Open firmware for the FiiO Snowsky Disc
 
-Open firmware for the FiiO Snowsky Disc on **Linux 7.4** (Ingenic X2000): MPD to the dual CS43131 DAC, Bluetooth
-A2DP, Wi-Fi, an LVGL UI on the round display, touch, keys, battery gauge, RTC, suspend to idle. Built from source with
-Buildroot **2026.02.3 LTS**; only the rootfs partition (mtd2) is written, so FiiO's boot loader and stock kernel stay
-and the player can always be restored over USB.
+> [!NOTE]
+> Branch `kernel-74`: the same image, started on **Linux 7.4** through `discjump` (parked; state and open issues: [docs/MAINLINE.md](docs/MAINLINE.md)). A trial image (`scripts/disc-tryboot`) and the rescue shell still run on the stock kernel.
 
-**Parked 2026-11-26** (master went back to the stock kernel). Open issues — first a black screen on a battery cold
-boot — the images flashed, and how to resume: `../research/MAINLINE.md` § Status.
+> [!WARNING]
+> discfw is in early development. You can always go back to FiiO's stock firmware over USB (see [Back to stock](#back-to-stock)). This project is not made, supported, endorsed or even tolerated by FiiO.
 
-## Build
+discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. It is built from source with [Buildroot](https://buildroot.org/), focused on fundamentals: performance, bugfixes, functionality. It is entire userspace on top of FiiO's boot loader and Linux 4.4 kernel with an aim to replace those eventually.
 
-```
-make            # fetches + verifies Buildroot, applies patches/buildroot, configures disc_defconfig, builds
-make menuconfig / make savedefconfig / make br-<target>   # e.g. make br-discui-rebuild
-```
+Highlights:
 
-A fresh machine needs Buildroot's usual host tools (gcc, g++, make, perl, python3, rsync, unzip, bc, cpio, wget,
-file). Everything else is downloaded and checked during the build, nothing binary is kept in this tree:
+- Music playback with [MPD](https://www.musicpd.org/): gapless, without annoying delay before a track starts.
+- Equalizer: AutoEQ presets, a 10-band graphic, a parametric. Preset per output, per headphone jack, per Bluetooth headset.
+- Longer battery life: consumes about 20% less power than stock ([why](docs/BATTERY.md)).
+- A new touch UI with optimized performace - fast and snappy even at 55k+ songs collection.
+- Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset; headphone battery level, buttons, absolute volume.
+- CUE sheets, even broken ones and old Windows encodings.
+- Lyrics from the card: synced LRC and plain text from tags.
+- USB storage mode, USB DAC mode, Bluetooth receiver mode, AirPlay 2 receiver mode, RTP receiver mode (PipeWire can stream to the player), S/PDIF output.
+- External USB DAC on the USB-C port: sound moves to it when it is plugged in, with the DAC's own volume control and its own EQ preset.
+- Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) on the network can control the player.
+- mDNS: find the player on the network by name.
+- Battery indicator, configureable charge limit (can be skipped once), low-battery power-off, sleep timer, configurable buttons.
 
-| Input | From | Checked by |
+| | | |
+|:---:|:---:|:---:|
+| <img src="docs/img/home.png" width="240" alt="Home"> | <img src="docs/img/now-playing.png" width="240" alt="Now playing"> | <img src="docs/img/now-playing-vinyl.png" width="240" alt="Now playing, vinyl cover"> |
+| Home | Now playing | Now playing, vinyl cover |
+| <img src="docs/img/lock.png" width="240" alt="Lock screen"> | <img src="docs/img/shade.png" width="240" alt="Quick controls"> | <img src="docs/img/now-playing-accent.png" width="240" alt="Now playing, amber accent"> |
+| Lock screen | Quick controls (swipe down) | Accent color |
+| <img src="docs/img/folders.png" width="240" alt="Folders"> | <img src="docs/img/album.png" width="240" alt="Album folder"> | <img src="docs/img/library.png" width="240" alt="Library albums"> |
+| Folders | Album folder | Library: albums |
+| <img src="docs/img/playlists.png" width="240" alt="Playlists"> | <img src="docs/img/queue.png" width="240" alt="Queue"> | <img src="docs/img/settings.png" width="240" alt="Settings"> |
+| Playlists | Queue | Settings |
+| <img src="docs/img/settings-display.png" width="240" alt="Display settings"> | <img src="docs/img/equalizer-outputs.png" width="240" alt="Equalizer outputs"> | <img src="docs/img/equalizer.png" width="240" alt="Equalizer editor"> |
+| Display settings | Equalizer per output | Equalizer editor |
+
+## Goals
+
+1. **Performance.** The stock player waits in 1-second steps on a track change and powers the DAC down on pause. discfw keeps the DAC ready: a skip takes 30–50 ms at the same sample rate, about 300 ms when the rate changes. The UI is fast and snappy, optimized to handle large music collections. Optimized power consumption.
+2. **Stability**. Bluetooth connects on the first attempt. Playback doesn't randomly stop after the first track. Gapless is actually gapless. And other little bugs and annoyances fixed.
+3. **Functionality.** Improved folders navigation, playlists management, EQ presets per output device, Bluettooth codec per headset, multiple saved WiFi networks. The player packs some serious hardware and can do much more than stock firmware provides.
+4. **Open Source.** All source is here, easy to change and tinker. Some proprietary blobs remain and loaded from the player's recovery partition on boot (see [Blobs and stock firmware](#blobs-and-stock-firmware)).
+5. **Ulimately: the newest mainline Linux kernel and 100% open source.** A Linux 7.4 port almost works: [docs/MAINLINE.md](docs/MAINLINE.md). Replacing as many blobs as possible with open source drivers.
+
+## Install
+
+You need:
+
+- **A player with stock firmware V2.57.**. Update older players with FiiO's normal update first.
+- A PC with Linux, macOS or Windows.
+- A USB-C data cable.
+
+Steps:
+
+1. Get the flasher and the image:
+   - `discfw-flasher`: Linux packages ([x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html); macOS and Windows from the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly);
+   - the image `discfw-DATE-COMMIT.squashfs` from the nightly release, or just let flasher download the latest image.
+2. Start `discfw-flasher`. Choose **Install discfw** and the image or click download latest.
+3. Put the player into **mask-ROM mode**: turn it off, hold **Volume Down**, plug in the USB cable, release after 3 seconds. The screen stays black.
+4. Writing takes 1–2 minutes. Do not unplug the cable.
+5. When it is done, unplug the cable and hold **Power** for about 6 seconds to power on the player.
+
+Alternatively, in a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`.
+
+USB access:
+
+- Linux: the package installs a udev rule. Without the package, the flasher offers to install it, or run it as root.
+- macOS: nothing to install.
+- Windows: the flasher offers to install Microsoft's WinUSB driver. This needs administrator rights.
+
+## Update
+
+The player must run discfw in Player mode. No mask-ROM mode needed. Start `discfw-flasher`, choose **Update discfw** and the new image. Or in a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image once, then writes only the changed blocks.
+
+## Back to stock
+
+Start `discfw-flasher` and choose **Restore stock firmware**. Or in a terminal: `discfw-flasher restore-stock`. Then steps 3–5 of [Install](#install). The flasher downloads FiiO's V2.57 update file (105 MB, `fiio-firmware.fiio.net`), decrypts it, checks it by SHA-256 and writes FiiO's original root file system. Your stock settings stay. discfw's folder `/usr/data/discfw` stays too, and stock ignores it.
+
+## Status
+
+| Feature | Stock V2.57 | discfw |
 |---|---|---|
-| Buildroot 2026.02.3 | buildroot.org | sha256 (`Makefile`) |
-| Linux 7.4-rc4 | git.kernel.org snapshot, + `package/disc-linux/*.patch` | sha256 of the tar stream |
-| Wi-Fi calibration, BT patch, stock kernel | FiiO's official V2.57 OTA (decrypted in the build) | sha256 of zip, kernel, rootfs |
-| Cypress BCM43430 firmware | linux-firmware 20261124 | sha256 |
+| Formats | MP3, FLAC, WAV, AIFF, ALAC, AAC, Ogg Vorbis, APE, WavPack, WMA | the same, plus Opus, MP2, MKA |
+| DSD (DSF, DFF), SACD ISO, DTS | yes | no |
+| CUE sheets | file or embedded | file or embedded, also broken sheets and old Windows encodings |
+| Track start, skip | in 1 s steps | 30–50 ms at the same rate |
+| Gapless | setting (glitched) | always |
+| ReplayGain | track, album | track, album, auto |
+| Play order, resume, play through folders | yes | yes |
+| Lyrics | LRC (file or tag), online lyrics | LRC, synced tags, plain text, RTF/HTML, album documents, many encodings; card only |
+| Covers | from the card, online | from the card |
+| Gain (H/L) | yes | no |
+| Filter, balance, DRE, volume limit | yes | yes |
+| Equalizer | 10 presets, 10 user presets with 10 bands | AutoEQ files, own presets with 20 parametric filters and 10 bands, a preset per output and per headset |
+| S/PDIF out (3.5 mm) | yes | yes |
+| External USB DAC | "USB AUDIO" mode | switches when plugged in, with the DAC's own volume and buttons |
+| Library | songs, artists, albums, genres, favorites | songs, artists, albums, genres, composers, years, recently added, hi-res |
+| Search | no | yes |
+| Favorites | yes | no (playlists instead) |
+| Playlists | yes, M3U import and export | yes (MPD), no M3U files |
+| Delete files on the card | yes | no (the card is read-only) |
+| Languages | 10 | English |
+| Now playing | cover, vinyl, minimal | no cover, static, rotating, vinyl; 9 accent colors |
+| Lock screen | 5 themes, own image | time, date, song, cover, battery |
+| Font size, rotation, brightness | yes | yes |
+| Buttons | volume keys: volume or track, per press type | every button, press type and screen state |
+| Charge limit | 80 % | 50–100 %, skip once; charge current, temperature limit |
+| Power profiles | no | saver, balanced, performance, custom: timeouts, idle power-off, Wi-Fi, Bluetooth and DAC off when unused |
+| Sleep timer, idle power-off, low-battery power-off | yes | yes |
+| Bluetooth headphones: codecs | SBC, AAC, LDAC | SBC up to XQ+, AAC, aptX, aptX HD, LDAC, Opus; a codec per headset |
+| Bluetooth: absolute volume, headphone buttons | yes | yes (absolute volume is a setting) |
+| Bluetooth: headphone battery | no | yes |
+| Bluetooth receiver (phone → player) | SBC, AAC, LDAC | SBC, AAC, aptX, aptX HD |
+| USB storage | yes | yes |
+| USB DAC mode | PCM, DSD (DoP) | PCM |
+| AirPlay receiver | yes | AirPlay 2 |
+| RTP receiver (Linux PC with PipeWire) | no | yes, 24-bit, 44.1–192 kHz |
+| DLNA, Roon Ready, QPlay | yes | no |
+| Phone app | FiiO Control | any [MPD client](https://musicpd.org/clients) |
+| SSH, SFTP | no | yes |
+| Date and time | by hand, NTP, time zone from the IP address | by hand, NTP, time zone list |
+| Firmware update | online or from the card | over USB (flasher app) |
+| Reset | factory reset | reset all settings |
+| Root shell, own scripts | no | yes |
 
-Output `output/images/`: `disc-rootfs-96M.bin` (squashfs, LZO, 128 KiB blocks, padded to the writer's 96 MiB: what
-gets flashed), `rootfs.squashfs`, `xImage-stock-v257`, `sha256sums.txt`. `board/disc/check-abi.sh` fails the build if
-any target ELF is not NaN2008 + FP64.
+## How it works
 
-## Boot
+discfw replaces only the root file system (`mtd2`). The boot loader and the kernel stay FiiO's.
 
-FiiO's U-Boot starts the stock kernel (mtd1) with `init=/linuxrc` on this squashfs. `/linuxrc` sets
-`/usr/data/discfw/boot/linux-trying` and starts Linux 7.4 (`/usr/lib/discfw/kernel/vmlinux.bin`) through discjump, a
-module for the stock kernel that loads a kernel and jumps to it. 7.4's initramfs mounts the same squashfs under a tmpfs
-overlay and runs init; `boot-ok` clears the flag after 30 s or at an orderly shutdown. If 7.4 hangs or crashes, the
-watchdog resets the board; `/linuxrc` finds the flag still set after a watchdog reset (CPM RSR), renames it
-`linux-failed` and boots the **rescue shell** instead: the stock kernel with only the USB serial shell and the data
-partition (`/etc/inittab.rescue`); the screen keeps the boot logo. Hold Power 2 s to switch it off; the next start is
-Linux 7.4 again, as after any power-off. `scripts/disc-boot rescue` asks for one.
-
-## Flash and recover
-
-```
-scripts/disc-flash check     # image sanity + rollback readiness, no USB
-scripts/disc-flash rootfs    # write disc-rootfs-96M.bin to mtd2 (~18 min)
-scripts/disc-flash stock     # restore stock V2.57 rootfs (diskos-installer restore-stock, ~20 min)
-```
-
-The writer is diskOS's (`diskos_installer.flasher`): `disc-flash` uses `DISKOS_DIR`, else fetches a pinned diskOS into
-`dl/` and sets up its pinned Python dependencies (needs `curl`, `python3 -m venv`, diskOS's udev rule). It refuses to
-run without a verified diskOS stock backup (`~/.local/share/diskos-installer/stock/`, made once by diskos-installer).
-The writer writes only mtd2 and first proves on the device that kernel, recovery kernel and recovery rootfs are FiiO
-V2.57, so the same path always restores stock. U-Boot, kernel, recovery, `mac` and `/usr/data` are never written.
-
-Mask-ROM mode: power the Disc off (hold Power 2 s), hold **Volume-Down**, plug USB (screen stays black). It works whatever is on NAND.
-To leave it: unplug USB, hold Power ~6 s (the RTC's long-press reset; with USB connected it does nothing).
-`scripts/disc-verify` reads mtd2 back and compares every 128 KiB block with the image.
-
-## On the device
-
-- USB serial root shell: `/dev/serial/by-id/usb-discfw_discfw_Serial_discfw-if00` (also UART3 `ttyS3` 115200).
-  `scripts/disc-sh 'cmd' ...`, `scripts/disc-sh --push local /tmp/file`. The gadget is bound only while the charger
-  sees USB power (`usbpower`).
-- Persistent state: `/usr/data/discfw/` on the stock `userdata` UBIFS (mtd7; stock files untouched, never formatted):
-  `wifi/`, `bluetooth/`, `ssh/`, `mpd/`, `hostname`, `clock`, `boot/`.
-- Wi-Fi: `scripts/disc-wifi add "SSID"` (the WPA key is derived on the host), `remove SSID | list | status | on | off`.
-  Hostname `snowsky-disk-XXXX` (Wi-Fi MAC), mDNS `snowsky-disk-XXXX.local` with `_ssh`, `_sftp-ssh`, `_mpd`; NTP after
-  each lease, kept in the RTC.
-- SSH/SFTP (dropbear + gesftpserver), keys only: `scripts/disc-ssh-key [PUBKEY]`.
-- MPD on TCP 6600 (LAN, no password) and `/run/mpd.sock`; resumes paused at the saved position after reboot.
-- Bluetooth: `scripts/disc-bt on | scan | pair MAC | connect MAC | forget MAC | list | status | off`. bluez-alsa A2DP
-  source (SBC, aptX, aptX HD); `discbt` moves MPD to the `BT` output while a sink is connected.
-- Volume: `discctl vol <0..255>|+|- | status` (attenuation in 0.5 dB on both DACs, default 0x50 = −40 dB).
-- Keys: play = play/pause; vol± = volume; double vol+/double play = next; double vol− = previous; power short =
-  screen off/on (wakes from suspend). The screen blanks after 60 s idle.
-- Power off: hold Power 2 s, then let go; the board goes off on the release (a held key would wake it again). The
-  kernel does it (`power-hold`: orderly, forced after 10 s), so it works without the UI; the rescue shell has
-  `powerkey` for the same.
-- Battery: `/sys/class/power_supply/battery`. Suspend to idle: `echo freeze > /sys/power/state` (wakes on Power or an
-  RTC alarm); nothing suspends on its own yet.
-- Logs: `logread`, `dmesg`.
-
-## Kernel development
-
-```
-scripts/kernel-tree [DIR]    # git tree (default ../linux): the package's tarball (tag v7.4-rc4) + its patches
-scripts/disc-ml              # build DIR into ../linux-build, jump into it without flashing (via the rescue shell)
-scripts/kernel-export [DIR]  # commits after the tag back into package/disc-linux/*.patch
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart TD
+    power(["Power on: hold Power for 1 s"]) --> rom["Mask ROM in the SoC"]
+    rom -. "Volume Down held, USB connected" .-> maskrom["Mask-ROM mode:<br/>waits for the flasher on USB"]
+    rom --> loader["FiiO boot loader (mtd0)<br/>starts the RAM, shows the logo"]
+    loader -. "mtd5 asks for recovery" .-> recovery["FiiO recovery system<br/>(mtd3, mtd4)"]
+    loader --> kernel["FiiO Linux 4.4 kernel (mtd1)<br/>mounts the discfw image (mtd2)<br/>read-only as /"]
+    kernel --> linuxrc["/linuxrc"]
+    linuxrc -. "trial image set<br/>by disc-update" .-> trial["boots the trial image<br/>from mtd7, once"]
+    linuxrc --> init["BusyBox init"]
+    trial --> init
+    init --> rcs["Start scripts<br/>/etc/init.d/S*, one after another"]
+    rcs --> services["Services<br/>init restarts any that stops"]
+    services --> ui(["The UI is on screen,<br/>about 5 s after the kernel starts"])
 ```
 
-`disc-ml`'s initramfs also carries the current rootfs overlay and changed binaries over the flashed rootfs.
-`scripts/disc-klog` reads discjump's breadcrumbs and the RAM console of a boot that failed.
+More details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#design).
 
-## Layout
+## Blobs and stock firmware
 
-| Path | What |
-|---|---|
-| `configs/disc_defconfig` | the Buildroot configuration |
-| `package/disc-linux` | kernel: version, download, patches, initramfs + build |
-| `package/disc-stock-blobs`, `package/disc-radio-firmware` | firmware from the OTA and linux-firmware |
-| `package/discjump`, `src/discjump` | the stock-kernel module that starts 7.4 |
-| `package/{discd,discui,lvgl}`, `src/` | volume daemon, UI |
-| `board/disc/` | rootfs overlay, initramfs, post-build/post-image, busybox fragment |
-| `patches/` | Buildroot and package patches |
-| `scripts/` | flashing, device access, kernel dev loop |
+discfw is built from source, except these parts from FiiO:
 
-## Design
+- **On the player, never written by discfw:** the boot loader (`mtd0`), FiiO's Linux 4.4.94 kernel (`mtd1`), the recovery system (`mtd3`, `mtd4`).
+- **Read at boot from the recovery system (`mtd4`, FiiO firmware V2.57), not included in the image:** 4 kernel modules (SD card, Wi-Fi, helpers), the Broadcom Wi-Fi firmware and board calibration, the Bluetooth patch file. discfw checks each file by SHA-256 before it loads it. The installers write discfw only to a player whose recovery system is FiiO's V2.57.
 
-| Piece | Choice | Why |
+The kernel and the modules are GPL, but FiiO has not published their source [yet](https://www.head-fi.org/threads/echoes-of-time-snowsky-disc-pure-audio-player-is-officially-released.979352/page-22#post-19294162). The radio firmware is closed Broadcom code.
+
+## diskOS and discfw
+
+[diskOS](https://github.com/b0hemia/diskOS) is another open project for the same player. Without it, discfw would not exist. Thanks to the diskOS authors for:
+
+- the mask-ROM flash chain: `usbboot`, the GPL SPL that starts the RAM, the NAND writer, and the V2.57 check before any write. The flasher app uses the SPL; the scripts (`scripts/disc-flash`) use all of it unchanged;
+- the list of official FiiO update files and their hashes, the first hardware notes, and the diskOS Dev image, which gave the first root shell on this player.
+
+| | diskOS | discfw |
 |---|---|---|
-| CPU flags | `BR2_mips_32r5` + NaN2008 + FP64, `-ffp-contract=off` | The XBurst2 FPU is IEEE-2008. |
-| libc | uClibc-ng 1.0.57, 32-bit time_t, kernel headers 4.4.302 | The same userland also runs the rescue shell on the stock 4.4 kernel. |
-| Init | BusyBox init + mdev, inittab `respawn` for `discd`, `mpd`, `discui`, `discbt` | A crashed daemon restarts alone. |
-| Audio | MPD → ALSA `hw:0,0` (plug to S32_LE) | The kernel driver owns rate, mute and DAC power (5 s autosuspend after a stream). |
-| UI | `discui`, LVGL 9.6, fbdev with 180° rotation, `lv_evdev` touch, gpio-keys, libmpdclient | The panel is mounted upside down. |
-| USB | configfs gadget, ACM only | Root shell. |
+| Kernel | FiiO stock 4.4 | FiiO stock 4.4 (goal: mainline 7.4) |
+| Root file system | FiiO stock, plus a small patch | own, built from source with Buildroot |
+| Player engine | FiiO's stock `mq_player` | MPD |
+| UI | new UI (replaces `mq_ui`) | new UI (`discui`) |
+| Writes | only `mtd2`, with the V2.57 check | the same, with its own writer (flasher app) or the diskOS writer (scripts) |
+| Notable features | own library database, AirPlay receiver, Cast and AirPlay sending, Last.fm, themes, signed app updates | MPD library, SSH and SFTP, MPD over the network, root shell, charge limit |
+| Installer | GUI and CLI for Linux, macOS, Windows | the same (flasher app); scripts for developers |
 
-## Notes
+Both keep FiiO's kernel and write only `mtd2`, so both go back to stock the same way. diskOS keeps as much of the stock system as it can, including FiiO's audio engine. discfw replaces the whole user space, the audio engine too, for control over latency and behavior and for features stock cannot have.
 
-- **Wi-Fi/BT coexistence** (one radio): Wi-Fi power save stays on (`iw dev wlan0 set power_save on`), or A2DP drops.
-- **BlueZ discovery** of dual-mode headsets: `bt pair` scans `bredr` and turns `pairable on` first.
-- **NAND read glitch** seen once on stock: a 16-byte burst shifted in one page; squashfs has no data checksums. `guard`
-  drops the page cache after ≥ 3 crashes in 10 s.
-- **Bad blocks**: 7.4 maps mtd2 straight (`/dev/mtdblock2`); the writer skips bad blocks. On this unit they lie after the
-  image. A unit with one inside the image would fail to boot 7.4 and land in the rescue shell.
-- **No IPv6**: `mdnsd` is patched to answer AAAA with an NSEC (RFC 6762 §6.1); Avahi on Linux still waits 5 s for AAAA.
-- **dropbear** is built without reverse DNS (ISP resolvers never answer PTR for private addresses).
-- MPD patches: the period is set before the buffer time; the PCM is reopened after a stop instead of re-prepared.
+## Documentation
 
-Background: `../research/MAINLINE.md` and `../research/FROM_SCRATCH.md` (a separate tree).
+- [docs/USAGE.md](docs/USAGE.md): UI, buttons, settings, Wi-Fi, Bluetooth, SSH, MPD, USB modes, battery, commands.
+- [docs/HARDWARE.md](docs/HARDWARE.md): chips, buses, pins, NAND, boot chain, mask-ROM mode.
+- [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md): how discfw uses the stock kernel, kernel bugs and workarounds, the blob list.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): build, flashing with scripts, source layout, flash partitions, design, testing without flashing, PC build, device tests, roadmap.
+- [docs/BATTERY.md](docs/BATTERY.md): battery current, stock vs discfw, and why stock draws more.
+- [docs/MAINLINE.md](docs/MAINLINE.md): the parked Linux 7.4 port on branch `kernel-74`.
+- [flasher-app/README.md](flasher-app/README.md): `discfw-flasher`, the desktop flasher, and its mask-ROM writer.
+
+## License
+
+discfw's own files are under the GNU General Public License v3.0 or later ([LICENSE](LICENSE)). The patches in `patches/` follow the licenses of the projects they patch. Downloaded parts keep their own licenses; `make br-legal-info` lists them.
+
+Bug reports and pull requests are welcome. Please test changes on a real player and say how you tested. `scripts/host-test --container` runs the unit, UI and crawl tests on a PC, as CI does ([DEVELOPMENT.md](docs/DEVELOPMENT.md#pc-tests)).

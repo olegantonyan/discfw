@@ -1,6 +1,7 @@
 config BR2_PACKAGE_DISCD
 	bool "discd"
 	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_LIBDISC
 	help
 	  The DAC volume daemon (both CS43131 through ALSA), its discctl
 	  CLI, and discreset (watchdog reboot on the stock kernel).

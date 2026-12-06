@@ -1,14 +1,55 @@
 #!/bin/sh
-# AP6212 (BCM43438): brcmfmac and hci_bcm are built into the kernel.
-# Wi-Fi: wpa_supplicant + udhcpc (hook starts mdnsd/ntpd); power save on, or Wi-Fi starves Bluetooth A2DP (shared radio). Bluetooth: bluealsa.
+# AP6212 (BCM43438): bcmdhd powers both halves (it owns bt_reg_on). It loads at every boot and is never unloaded:
+# it needs a 1 MB contiguous buffer, which fails once memory is fragmented (the chip stays powered off until used).
+# Linux 7.4: brcmfmac and hci_bcm are built in and probe at boot without FiiO's nvram and Bluetooth patch (not in the
+# kernel's initramfs); both probe again once /fiio is mounted and its files check out.
+# Wi-Fi: wpa_supplicant + udhcpc (hook starts mdnsd/ntpd; wifi-event re-leases when the network changes); power save on, or Wi-Fi starves Bluetooth A2DP (shared radio). Bluetooth: firmware over ttyS0 as stock, then bluealsa with every built codec (SBC, AAC, aptX, aptX HD, LDAC, Opus; discsys picks one per headset), bt.sbc_quality and bt.ldac_quality (HFP-AG with bt.battery: headsets report their battery only over HFP).
 S=/usr/data/discfw
 WCONF=$S/wifi/wpa_supplicant.conf
+BTFW=/lib/firmware/bt_bcm/BCM4343A1_001.002.009.1026.1055.hcd
+R=/usr/libexec/discfw/respawn
 
-on() { [ -e "$S/$1/enabled" ]; }
+mode() { cat /run/discfw.mode 2>/dev/null; }
+btrx() { [ "$(mode)" = btrx ]; }
+on() {
+	case "$1:$(mode)" in
+	wifi:airplay | wifi:rtp) return 0 ;;
+	bluetooth:airplay | bluetooth:rtp) return 1 ;;
+	bluetooth:btrx) return 0 ;;
+	esac
+	[ -e "$S/$1/enabled" ]
+}
 
 wait_for() {
 	for i in $(seq 1 ${2:-50}); do [ -e "$1" ] && return 0; sleep 0.2; done
 	return 1
+}
+
+insmod_dhd() { /usr/libexec/discfw/fiio-insmod bcmdhd 2>/dev/null; }
+firmware_ok() { grep '  lib/firmware/' /etc/fiio/sha256 | (cd /fiio && sha256sum -c -s) || { logger -t fiio "radio firmware: missing or wrong SHA-256"; return 1; }; }
+
+reprobe() {
+	[ -e /run/radio.reprobed ] && return 0
+	firmware_ok || return 1
+	touch /run/radio.reprobed
+	fns=$(for d in /sys/bus/sdio/devices/*; do [ "$(cat $d/vendor 2>/dev/null)" = 0x02d0 ] && echo "${d##*/}"; done)
+	for f in $fns; do [ -e /sys/bus/sdio/devices/$f/driver ] && echo "$f" > /sys/bus/sdio/drivers/brcmfmac/unbind; done
+	for f in $fns; do echo "$f" > /sys/bus/sdio/drivers_probe; done
+	for d in /sys/bus/serial/drivers/hci_uart_bcm/serial*; do
+		[ -e "$d" ] || continue
+		echo "${d##*/}" > /sys/bus/serial/drivers/hci_uart_bcm/unbind
+		echo "${d##*/}" > /sys/bus/serial/drivers/hci_uart_bcm/bind
+	done
+}
+
+driver() {
+	if [ "$(uname -r)" != 4.4.94 ]; then
+		reprobe || return 1
+	elif ! grep -q '^bcmdhd ' /proc/modules; then
+		firmware_ok || return 1
+		insmod_dhd || { sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; insmod_dhd; } || return 1
+	fi
+	wait_for /sys/class/net/wlan0
 }
 
 hostname_from_mac() {
@@ -22,26 +63,60 @@ hostname_from_mac() {
 wifi_start() {
 	rfkill unblock wifi
 	[ -s $WCONF ] || printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=1\n' > $WCONF
+	grep -q '^autoscan=' $WCONF || sed -i '1i autoscan=exponential:3:300' $WCONF
 	ip link set wlan0 up
 	iw dev wlan0 set power_save on
 	hostname_from_mac
-	wpa_supplicant -B -s -i wlan0 -c $WCONF -P /run/wpa_supplicant.pid
-	udhcpc -f -S -i wlan0 -x hostname:"$(hostname)" -p /run/udhcpc.wlan0.pid > /dev/null 2>&1 &
+	$R /run/wpa_supplicant.respawn wpa_supplicant -s -i wlan0 -c $WCONF > /dev/null 2>&1 &
+	wait_for /run/wpa_supplicant/wlan0 25
+	$R /run/wpa_cli.respawn wpa_cli -i wlan0 -a /usr/libexec/discfw/wifi-event > /dev/null 2>&1 &
+	$R /run/udhcpc.respawn udhcpc -f -S -i wlan0 -x hostname:"$(hostname)" -p /run/udhcpc.wlan0.pid > /dev/null 2>&1 &
 }
 
 wifi_stop() {
-	for p in udhcpc.wlan0 wpa_supplicant; do [ -s /run/$p.pid ] && kill "$(cat /run/$p.pid)" 2>/dev/null; rm -f /run/$p.pid; done
+	for p in wpa_cli udhcpc wpa_supplicant; do $R -s /run/$p.respawn $p; done
 	killall mdnsd ntpd 2>/dev/null
 	ip addr flush dev wlan0 2>/dev/null
 	ip link set wlan0 down 2>/dev/null
 }
 
+patchram() {
+	brcm_patchram_plus "$@" --enable_hci --no2bytes --tosleep 200000 --baudrate 3000000 --patchram $BTFW /dev/ttyS0 > /run/patchram.log 2>&1 &
+	echo $! > /run/patchram.pid
+}
+
 bt_start() {
 	rfkill unblock bluetooth
-	wait_for /sys/class/bluetooth/hci0 75 || return 1
-	(while on bluetooth; do bluealsa -S -p a2dp-source --a2dp-volume --initial-volume=40 --keep-alive=5 --io-rt-priority=40; sleep 2; done) > /dev/null 2>&1 &
+	if [ "$(uname -r)" != 4.4.94 ]; then
+		wait_for /sys/class/bluetooth/hci0 75 || return 1
+	elif [ ! -e /sys/class/bluetooth/hci0 ]; then
+		patchram --use_baudrate_for_download
+		if ! wait_for /sys/class/bluetooth/hci0 15; then
+			logger -t radio "fast BT firmware load failed, retrying at 115200"
+			pid=$(cat /run/patchram.pid)
+			kill "$pid" 2>/dev/null
+			wait "$pid" 2>/dev/null
+			rfkill block bluetooth
+			rfkill unblock bluetooth
+			patchram
+			wait_for /sys/class/bluetooth/hci0 75 || return 1
+		fi
+	fi
+	hfp=
+	[ "$(discfw cfg bt.battery)" = 1 ] && hfp="-p hfp-ag"
+	sbc=$(discfw cfg bt.sbc_quality 2>/dev/null)
+	ldac=$(discfw cfg bt.ldac_quality 2>/dev/null)
+	case ${ldac:-abr} in abr) ldac="--ldac-abr --ldac-quality=high" ;; *) ldac="--ldac-quality=$ldac" ;; esac
+	codecs="-c aptx -c aptx-hd -c ldac -c opus --sbc-quality=${sbc:-high} $ldac"
+	if btrx; then
+		args="-p a2dp-sink -c aptx -c aptx-hd --a2dp-volume --io-rt-priority=40"
+	else
+		args="-p a2dp-source $hfp $codecs --a2dp-volume --initial-volume=40 --keep-alive=5 --io-rt-priority=40"
+	fi
+	(while on bluetooth; do bluealsa -S $args; sleep 2; done) > /dev/null 2>&1 &
 	echo $! > /run/bluealsa-loop.pid
 	for i in $(seq 1 50); do timeout 2 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && break; sleep 0.2; done
+	[ "$(discfw cfg bt.autoreconnect)" = 0 ] || btrx && return 0
 	for m in $(timeout 3 bluetoothctl devices Bonded 2>/dev/null | cut -d' ' -f2); do
 		timeout 3 bluetoothctl info "$m" | grep -q 'Audio Sink' && timeout 15 bluetoothctl connect "$m" > /dev/null 2>&1 && break
 	done
@@ -50,19 +125,31 @@ bt_start() {
 bt_stop() {
 	for p in bluealsa-loop; do [ -s /run/$p.pid ] && kill "$(cat /run/$p.pid)" 2>/dev/null; rm -f /run/$p.pid; done
 	killall bluealsa 2>/dev/null
+	[ -s /run/patchram.pid ] && kill "$(cat /run/patchram.pid)" 2>/dev/null
+	rm -f /run/patchram.pid
 	rfkill block bluetooth
 }
 
 start() {
-	wait_for /sys/class/net/wlan0 || { logger -t radio "no wlan0"; return 1; }
-	if on wifi; then wifi_start; else ip link set wlan0 down; fi
+	driver || { logger -t radio "Wi-Fi driver failed to load"; return 1; }
+	w=
+	if on wifi; then wifi_start & w=$!; else ip link set wlan0 down; fi
 	on bluetooth && bt_start
+	[ -n "$w" ] && wait "$w"
 	return 0
 }
 
 stop() {
 	bt_stop
+	$R -s /run/avahi-daemon.respawn avahi-daemon
 	wifi_stop
+}
+
+radio() {
+	driver || { logger -t radio "Wi-Fi driver failed to load"; return 1; }
+	"${1}_stop"
+	[ "$2" = on ] && "${1}_start"
+	return 0
 }
 
 case "$1" in
@@ -70,5 +157,6 @@ start) (start) > /dev/null 2>&1 & ;;
 start-fg) start ;;
 stop) stop ;;
 restart) stop; start ;;
-*) echo "Usage: $0 {start|stop|restart}" >&2; exit 1 ;;
+wifi | bt) radio "$1" "$2" ;;
+*) echo "Usage: $0 {start|stop|restart|wifi on|off|bt on|off}" >&2; exit 1 ;;
 esac

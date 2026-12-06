@@ -1,6 +1,5 @@
 config BR2_PACKAGE_DISC_LINUX
 	bool "disc-linux"
-	depends on BR2_PACKAGE_DISC_STOCK_BLOBS
 	select BR2_PACKAGE_DISC_RADIO_FIRMWARE
 	select BR2_PACKAGE_DISCJUMP
 	help

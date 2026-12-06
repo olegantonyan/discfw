@@ -5,6 +5,7 @@ disc-sh 'cmd' ['cmd' ...]      run each command, print output and exit code
 disc-sh --push LOCAL REMOTE    copy a file (raw bytes over the console, sha256-checked)
 disc-sh --probe                print whatever the console shows
 """
+import glob
 import hashlib
 import os
 import select
@@ -13,7 +14,7 @@ import termios
 import time
 import tty
 
-PORT = os.environ.get("DISC_TTY", "/dev/serial/by-id/usb-discfw_discfw_Serial_discfw-if00")
+PORT = os.environ.get("DISC_TTY") or (glob.glob("/dev/serial/by-id/usb-discfw_*-if00") or ["/dev/serial/by-id/usb-discfw_discfw_Serial_discfw-if00"])[0]
 
 
 def open_port():
@@ -25,6 +26,16 @@ def open_port():
     return fd
 
 
+def read(fd):
+    try:
+        data = os.read(fd, 65536)
+    except BlockingIOError:
+        return b""
+    if not data:
+        sys.exit("disc-sh: the serial port closed (player rebooted or USB reset)")
+    return data
+
+
 def drain(fd, quiet=0.3, limit=2.0):
     buf = b""
     end = time.time() + limit
@@ -32,7 +43,7 @@ def drain(fd, quiet=0.3, limit=2.0):
     while time.time() < end:
         r, _, _ = select.select([fd], [], [], 0.05)
         if r:
-            chunk = os.read(fd, 65536)
+            chunk = read(fd)
             if chunk:
                 buf += chunk
                 last = time.time()
@@ -50,7 +61,7 @@ def run(fd, cmd, timeout):
     while time.time() < deadline:
         r, _, _ = select.select([fd], [], [], 0.1)
         if r:
-            buf += os.read(fd, 65536)
+            buf += read(fd)
             text = buf.decode("utf-8", "replace")
             if end in text:
                 body = text.split(begin, 1)[1] if begin in text else text
@@ -70,7 +81,7 @@ def push(fd, local, remote):
             sys.exit(f"push: no ready marker: {buf!r}")
         r, _, _ = select.select([fd], [], [], 0.1)
         if r:
-            buf += os.read(fd, 65536)
+            buf += read(fd)
     time.sleep(0.2)
     off, start, shown = 0, time.time(), 0
     while off < len(data):
@@ -84,7 +95,12 @@ def push(fd, local, remote):
         if off - shown >= 1 << 20 or off == len(data):
             shown = off
             print(f"\r{off * 100 // len(data)}% {off / max(time.time() - start, 1e-3) / 1e6:.2f} MB/s", end="", flush=True, file=sys.stderr)
-    buf = drain(fd, 1.0, 120)
+    buf = b""
+    deadline = time.time() + 120
+    while b"__PUSHED__" not in buf and time.time() < deadline:
+        r, _, _ = select.select([fd], [], [], 0.5)
+        if r:
+            buf += read(fd)
     if b"__PUSHED__" not in buf:
         sys.exit(f"\npush: no completion marker: {buf[-200:]!r}")
     out, rc = run(fd, f"mv '{remote}.new' '{remote}' && sha256sum '{remote}'", 60)

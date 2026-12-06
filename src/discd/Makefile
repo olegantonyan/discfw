@@ -1,30 +1,39 @@
 CFLAGS ?= -O2
-override CFLAGS += -Wall -Wextra -std=gnu11 -D_GNU_SOURCE
+override CFLAGS += -Wall -Wextra -std=gnu11 -D_GNU_SOURCE $(EXTRA_CFLAGS)
+override LDFLAGS += $(EXTRA_LDFLAGS)
 DESTDIR ?=
 
-all: discd discctl discreset libdiscd.a
+all: discd discctl discreset discflash discuac libdisc_hook.so libasound_module_pcm_disc_eq.so
 
-libdiscd.a: proto.c
-	$(CC) $(CFLAGS) -fPIC -c -o proto.o proto.c
-	$(AR) rcs $@ proto.o
+discd: discd.c power.c power.h jack.c jack.h usbhost.c usbhost.h cs43131_ioctl.h
+	$(CC) $(CFLAGS) -o $@ discd.c power.c jack.c usbhost.c $(LDFLAGS) -ldisc -lasound
 
-discd: discd.c proto.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) -lasound
+discctl: discctl.c
+	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -ldisc
 
-discctl: discctl.c proto.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+discuac: discuac.c
+	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -ldisc -lasound -lpthread
 
 discreset: discreset.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
+
+discflash: discflash.c
+	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)
+
+libdisc_hook.so: disc_hook.c
+	$(CC) $(CFLAGS) -fPIC -DPIC -shared -o $@ $< $(LDFLAGS) -ldisc -lasound
+
+libasound_module_pcm_disc_eq.so: disc_eq.c
+	$(CC) $(CFLAGS) -fPIC -DPIC -shared -o $@ $< $(LDFLAGS) -ldisc -lasound -lm
 
 install: all
 	install -D -m 0755 discd $(DESTDIR)/usr/sbin/discd
 	install -D -m 0755 discctl $(DESTDIR)/usr/bin/discctl
 	install -D -m 0755 discreset $(DESTDIR)/usr/sbin/discreset
-
-install-staging: libdiscd.a
-	install -D -m 0644 libdiscd.a $(DESTDIR)/usr/lib/libdiscd.a
-	install -D -m 0644 proto.h $(DESTDIR)/usr/include/discd/proto.h
+	install -D -m 0755 discflash $(DESTDIR)/usr/sbin/discflash
+	install -D -m 0755 discuac $(DESTDIR)/usr/bin/discuac
+	install -D -m 0755 libdisc_hook.so $(DESTDIR)/usr/lib/alsa-lib/libdisc_hook.so
+	install -D -m 0755 libasound_module_pcm_disc_eq.so $(DESTDIR)/usr/lib/alsa-lib/libasound_module_pcm_disc_eq.so
 
 clean:
-	rm -f discd discctl discreset libdiscd.a proto.o
+	rm -f discd discctl discreset discflash discuac libdisc_hook.so libasound_module_pcm_disc_eq.so

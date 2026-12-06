@@ -1,16 +1,41 @@
 #!/bin/sh
-# Stock U-Boot starts the stock kernel (mtd1) with init=/linuxrc on this squashfs; /linuxrc starts this image's Linux
-# through discjump. "linux-trying" is set before the jump and cleared once that system has run for a while or shuts
-# down in order (boot-ok). Found still set after a watchdog reset (CPM RSR bit 1; Linux 7.4 clears RSR when it starts),
-# the last boot hung or crashed: this boot, and one requested with "disc-boot rescue", is a rescue shell on the stock
-# kernel (USB serial, data partition). A boot cut short by a power-off or the long-press reset just runs again.
+# Stock U-Boot starts the stock kernel (mtd1) with init=/linuxrc on this squashfs. A one-shot trial image armed in
+# /usr/data/discfw/boot (flag "try", consumed here) is loop-mounted from the data partition and pivoted into, on the
+# stock kernel. Otherwise /linuxrc starts this image's Linux 7.4 through discjump. "linux-trying" is set before the
+# jump and cleared once that system has run for 30 s or shuts down in order (boot-ok). Found still set after a watchdog
+# reset (CPM RSR bit 1; Linux 7.4 clears RSR when it starts), the last boot hung or crashed: it becomes "linux-failed"
+# and this boot runs the image on the stock kernel, as does any failure on the way. "disc-boot rescue" makes the next
+# boot a rescue shell on the stock kernel (USB serial, data partition).
 B=/usr/data/discfw/boot
 K=/usr/lib/discfw/kernel
+
+nand() {
+	umount /opt /usr/data /proc 2> /dev/null
+	exec /sbin/init "$@"
+}
 
 rescue() {
 	umount /usr/data /proc 2> /dev/null
 	mount --bind /etc/inittab.rescue /etc/inittab
 	exec /sbin/init "$@"
+}
+
+trial() {
+	rm -f $B/try
+	sync
+	mount -t squashfs -o loop,ro $B/rootfs.sqfs /opt || nand "$@"
+	[ -x /opt/sbin/init ] && [ -x /opt/usr/sbin/chroot ] && [ -d /opt/oldroot ] && [ -d /opt/usr/data ] || nand "$@"
+	mount --move /dev /opt/dev || nand "$@"
+	mount --move /usr/data /opt/usr/data || { mount --move /opt/dev /dev; nand "$@"; }
+	umount /proc
+	cd /opt
+	if pivot_root . oldroot; then
+		exec /usr/sbin/chroot . /sbin/init "$@" < /dev/console > /dev/console 2>&1
+	fi
+	cd /
+	mount --move /opt/usr/data /usr/data
+	mount --move /opt/dev /dev
+	nand "$@"
 }
 
 jump() {
@@ -23,19 +48,24 @@ jump() {
 	umount /tmp
 }
 
-mount -t proc proc /proc || rescue "$@"
+mount -t proc proc /proc || nand "$@"
 n=$(sed -n 's/^mtd\([0-9]*\):.*"userdata"$/\1/p' /proc/mtd)
-[ -n "$n" ] && ubiattach -m "$n" -d 1 /dev/ubi_ctrl > /dev/null 2>&1 || rescue "$@"
+[ -n "$n" ] && ubiattach -m "$n" -d 1 /dev/ubi_ctrl > /dev/null 2>&1 || nand "$@"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/ubi1_0 ] && break; sleep 0.1; done
-mount -t ubifs -o sync /dev/ubi1_0 /usr/data 2> /dev/null || rescue "$@"
+mount -t ubifs -o sync /dev/ubi1_0 /usr/data 2> /dev/null || nand "$@"
+[ -e $B/try ] && [ "$(dd if=$B/rootfs.sqfs bs=4 count=1 2> /dev/null)" = hsqs ] && trial "$@"
+[ -e $K/vmlinux.bin ] || nand "$@"
 mkdir -p $B
-rm -f $B/mainline $B/mainline-trying $B/mainline-failed $B/try $B/rootfs.sqfs
+rm -f $B/mainline $B/mainline-trying $B/mainline-failed
+if [ -e $B/rescue ]; then
+	rm -f $B/rescue
+	sync
+	rescue "$@"
+fi
 rsr=$(devmem 0x10000008 2> /dev/null)
 case "$rsr" in 0x*) ;; *) rsr=2 ;; esac
 if [ -e $B/linux-trying ] && [ $((rsr & 2)) -ne 0 ]; then
 	mv $B/linux-trying $B/linux-failed
-elif [ -e $B/rescue ]; then
-	rm -f $B/rescue
 else
 	touch $B/linux-trying
 	sync
@@ -43,4 +73,4 @@ else
 	rm -f $B/linux-trying
 fi
 sync
-rescue "$@"
+nand "$@"

@@ -1,13 +1,30 @@
 #!/bin/sh
-# Squashfs has no data checksums and a NAND read once came back with a shifted 16-byte burst: the bad page stayed in
-# the page cache and mpd segfaulted on every restart. When segfaults keep coming, drop the cache so code is re-read.
-last=$(dmesg | grep -c 'sending SIG')
-while sleep 10; do
-	now=$(dmesg | grep -c 'sending SIG')
-	if [ $((now - last)) -ge 3 ]; then
-		logger -t guard "$((now - last)) crashes in 10 s; dropping page cache"
-		sync
-		echo 3 > /proc/sys/vm/drop_caches
+# Squashfs has no data checksums and a NAND read sometimes comes back wrong (seen on the first boot after a flash: a
+# shifted 16-byte burst). The bad page stays in the page cache, so a program then segfaults or fails to exec on every
+# restart. When crashes (kernel signal reports, restarts by init or respawn) or squashfs read errors keep coming, drop
+# the cache so the data is read again; the first burst of a boot is saved to crash.log. usb-getty does not count: it
+# exits at boot and whenever the USB host goes away. Also saves the clock every 10 minutes, so a hard reset that clears
+# the RTC loses at most that much.
+S=/usr/data/discfw
+count() { { dmesg; logread; } | grep -e 'sending SIG' -e 'SQUASHFS error' -e 'Scheduling for restart' -e 'respawn: ' | grep -vc usb-getty; }
+recover() {
+	logger -t guard "$1; dropping page cache"
+	if [ ! -e /run/crash.saved ] && grep -q " /usr/data " /proc/mounts; then
+		touch /run/crash.saved
+		{ date; echo "== logread"; logread; echo "== dmesg"; dmesg; } > $S/crash.log
 	fi
+	sync
+	echo 3 > /proc/sys/vm/drop_caches
+}
+last=$(count)
+[ "$last" -gt 0 ] && recover "$last crashes/squashfs errors since boot"
+n=0
+while sleep 10; do
+	n=$((n + 1))
+	if [ $((n % 60)) = 0 ] && grep -q " /usr/data " /proc/mounts; then
+		date +%s > $S/clock.new && mv $S/clock.new $S/clock
+	fi
+	now=$(count)
+	[ $((now - last)) -ge 3 ] && recover "$((now - last)) crashes or squashfs errors in 10 s"
 	last=$now
 done

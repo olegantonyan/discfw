@@ -1,0 +1,108 @@
+#!/bin/sh
+# Writes /run/mpd.conf from discfw settings and runs MPD in the foreground (inittab respawns it). Sleeps in the USB
+# storage, USB DAC, Bluetooth receiver, AirPlay and RTP modes, waits while /run/mpd.hold exists (library reset); moves a database
+# aside that crashed MPD 3 times in a minute (killed by a signal other than HUP/INT/TERM, so restarts on purpose don't
+# count).
+S=/usr/data/discfw
+DB=$S/mpd/database
+H=/run/mpd.hold
+C=/run/mpd.conf
+L=/run/mpd.crashes
+
+case "$(cat /run/discfw.mode 2>/dev/null)" in storage | usbdac | btrx | airplay | rtp) exec sleep 2147483647 ;; esac
+while [ -e $H ]; do sleep 1; done
+now=$(cut -d. -f1 /proc/uptime)
+recent=$(awk -v n="$now" 'n - $1 < 60' $L 2>/dev/null | wc -l)
+if [ "$recent" -ge 3 ] && [ -e $DB ]; then
+	logger -t mpd-run "MPD keeps crashing, moving the database aside"
+	mv -f $DB $DB.bad
+	: > $L
+fi
+
+cfg() { discfw cfg "$1"; }
+pw=$(cfg net.mpd_password)
+rg=$(cfg play.replaygain)
+cs=$(cfg lib.cue_charset)
+
+{
+	cat <<CONF
+pid_file "/run/mpd.pid"
+state_file "$S/mpd/state"
+state_file_interval "600"
+restore_paused "yes"
+playlist_directory "$S/mpd/playlists"
+music_directory "/media/sd"
+database {
+	plugin "simple"
+	path "$DB"
+	compress "no"
+}
+auto_update "no"
+metadata_to_use "artist,artistsort,albumartist,albumartistsort,album,albumsort,title,titlesort,track,disc,genre,date,originaldate,composer,composersort,performer,conductor,ensemble,work,movement,movementnumber,showmovement,grouping,label,mood,name,comment"
+log_file "syslog"
+log_level "warning"
+bind_to_address "/run/mpd.sock"
+replaygain "$rg"
+volume_normalization "no"
+max_connections "16"
+max_playlist_length "65536"
+audio_buffer_size "2 MB"
+local_permissions "read,add,control,admin"
+playlist_plugin {
+	name "cue"
+	charset "${cs:-auto}"
+}
+playlist_plugin {
+	name "embcue"
+	as_directory "yes"
+}
+playlist_plugin {
+	name "flac"
+	as_directory "yes"
+}
+CONF
+	if [ "$(cfg net.mpd)" = 1 ]; then
+		echo 'bind_to_address "any"'
+		echo 'port "6600"'
+	fi
+	if [ -n "$pw" ]; then
+		echo "password \"$pw@read,add,control,admin\""
+		echo 'default_permissions ""'
+	fi
+	if [ "$(cfg audio.spdif)" = 1 ]; then
+		dev=disc_spdif fmt="*:24:2" rates="44100 48000 88200 96000 176400 192000" bits=24
+	else
+		dev=disc fmt="*:32:2" rates="44100 32000 48000 88200 96000 176400 192000 352800 384000" bits=32
+	fi
+	allowed=$(for r in $rates; do printf '%s ' "$r:$bits:2"; done)
+	cat <<CONF
+audio_output {
+	type "alsa"
+	name "DAC"
+	device "$dev"
+	format "$fmt"
+	allowed_formats "${allowed% }"
+	mixer_type "null"
+	period_time "40000"
+}
+audio_output {
+	type "alsa"
+	name "BT"
+	device "disc_bt"
+	format "48000:*:2"
+	mixer_type "software"
+	enabled "no"
+}
+audio_output {
+	type "alsa"
+	name "USB"
+	device "disc_usb"
+	mixer_type "software"
+	enabled "no"
+}
+CONF
+} > $C.new && mv -f $C.new $C
+
+/usr/bin/mpd --no-daemon $C
+rc=$?
+case $rc in 129 | 130 | 143) ;; *) [ $rc -gt 128 ] && cut -d. -f1 /proc/uptime >> $L ;; esac

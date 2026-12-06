@@ -1,6 +1,7 @@
 #!/bin/sh
 # The gen_init_cpio list of the kernel's built-in initramfs, on stdout: busybox and libc from TARGET_DIR, init.sh as
-# /init, and the radio firmware at /lib/firmware/brcm (the built-in drivers load it before the switch to the rootfs).
+# /init, and the Cypress radio firmware at /lib/firmware/brcm (the built-in drivers load it before the switch to the
+# rootfs). FiiO's nvram and Bluetooth patch there are links into /fiio: left out, S35radio probes again later.
 # --dev (disc-ml: the rootfs on the player is older than this tree): /ml carries the rootfs overlay and the binaries
 # that changed since; init.sh puts it over the rootfs.
 #
@@ -26,7 +27,7 @@ fi
 sed -e "s#@TARGET@#$T#g" -e "s#@HERE@#$HERE/initramfs#g" "$HERE/initramfs/initramfs.list"
 echo "dir /lib/firmware 755 0 0"
 echo "dir /lib/firmware/brcm 755 0 0"
-for f in "$T"/lib/firmware/brcm/*; do echo "file /lib/firmware/brcm/${f##*/} $(readlink -f "$f") 644 0 0"; done
+for f in "$T"/lib/firmware/brcm/*; do [ -L "$f" ] || echo "file /lib/firmware/brcm/${f##*/} $f 644 0 0"; done
 echo "dir /ml 755 0 0"
 find "$S" -mindepth 1 -type d -printf 'dir /ml/%P %m 0 0\n'
 find "$S" -mindepth 1 -type f -printf 'file /ml/%P %p %m 0 0\n'

@@ -9,5 +9,5 @@ used=$(stat -c %s "$IMG")
 cp "$IMG" "$OUT"
 truncate -s $SIZE "$OUT"
 cd "$BINARIES_DIR"
-sha256sum disc-rootfs-96M.bin rootfs.squashfs xImage-stock-v257 > sha256sums.txt
+sha256sum disc-rootfs-96M.bin rootfs.squashfs > sha256sums.txt
 echo "post-image: rootfs.squashfs $used bytes, padded image $OUT"

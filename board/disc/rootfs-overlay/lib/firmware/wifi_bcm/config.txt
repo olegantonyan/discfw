@@ -1,0 +1,2 @@
+wl_preinit=mpc=1
+PM=2

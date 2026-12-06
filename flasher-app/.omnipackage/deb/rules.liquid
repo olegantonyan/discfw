@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+
+DEST := $(CURDIR)/debian/{{ package_name }}
+export GITHUB_SHA := {{ COMMIT }}
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+
+override_dh_auto_build:
+	cargo build --release --locked
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	install -Dm755 target/release/{{ package_name }} $(DEST)/usr/bin/{{ package_name }}
+	install -Dm644 udev/70-discfw.rules $(DEST)/lib/udev/rules.d/70-discfw.rules
+	install -Dm644 packaging/{{ package_name }}.desktop $(DEST)/usr/share/applications/{{ package_name }}.desktop
+	install -Dm644 packaging/icon.png $(DEST)/usr/share/icons/hicolor/256x256/apps/{{ package_name }}.png
+	install -Dm644 packaging/icon.svg $(DEST)/usr/share/icons/hicolor/scalable/apps/{{ package_name }}.svg

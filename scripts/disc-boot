@@ -1,5 +1,5 @@
 #!/bin/sh
-# From the USB shell: disc-boot rescue (the next boot only: the stock kernel's rescue shell) | status.
+# From the USB shell: disc-boot rescue (the next boot only: a rescue shell on the stock kernel) | status.
 set -e
 cd "$(dirname "$0")/.."
 B=/usr/data/discfw/boot

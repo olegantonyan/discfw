@@ -3,7 +3,7 @@
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/hostname -F /etc/hostname
-::sysinit:/etc/init.d/S12usbgadget start
+::sysinit:/etc/init.d/S14usbgadget start
 ::sysinit:/etc/init.d/S13data start
 ::respawn:/usr/libexec/discfw/powerkey
 
