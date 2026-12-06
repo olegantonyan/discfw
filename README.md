@@ -61,7 +61,7 @@ Procedure:
    - macOS and Windows: the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly).
 2. Get the image `discfw-DATE-COMMIT.squashfs` from the nightly release. Alternatively, the flasher can download the latest image.
 3. Start `discfw-flasher`.
-4. Choose **Install discfw**. Then choose the image, or click **Download latest**.
+4. Choose **Install**. Select **Use an image file (*.squashfs)** and choose the image, or select **Download the newest image from GitHub** and click **Download**.
 5. Put the player into **mask-ROM mode**:
    1. Turn off the player.
    2. Hold **Volume Down**.
@@ -85,7 +85,7 @@ The player must run discfw in Player mode. You do not have to use mask-ROM mode.
 
 1. Connect the player to the PC with the USB cable.
 2. Start `discfw-flasher`.
-3. Choose **Update discfw**.
+3. Choose **Update**.
 4. Choose the new image.
 
 You can also use a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image 1 time. Then it writes only the blocks that changed.

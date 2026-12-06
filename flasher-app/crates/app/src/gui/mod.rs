@@ -36,6 +36,12 @@ enum Action {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Latest,
+    File,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
     Home,
     Source,
@@ -53,7 +59,9 @@ struct Shared {
 struct Flasher {
     screen: Screen,
     action: Action,
-    image: Option<Image>,
+    source: Source,
+    latest: Option<(Image, String)>,
+    file: Option<Image>,
     stock_zip: Option<PathBuf>,
     note: Option<(String, u32)>,
     busy: bool,
@@ -91,7 +99,9 @@ impl Flasher {
         Flasher {
             screen: Screen::Home,
             action: Action::Install,
-            image: None,
+            source: Source::Latest,
+            latest: None,
+            file: None,
             stock_zip: None,
             note: None,
             busy: false,
@@ -174,25 +184,39 @@ impl Flasher {
 
     fn choose(&mut self, action: Action, cx: &mut Context<Self>) {
         self.action = action;
-        self.image = None;
+        self.source = Source::Latest;
+        self.latest = None;
+        self.file = None;
         self.stock_zip = None;
         self.go(Screen::Source, cx);
     }
 
-    fn set_image(&mut self, img: Result<Image, Error>) {
-        match img {
-            Ok(img) if self.action == Action::Update && !img.has_discflash => {
-                self.note = Some(("This image has no /usr/sbin/discflash, so it cannot update over USB serial; use Install.".into(), DANGER));
-            }
-            Ok(img) if self.action == Action::Update && img.flavor == Flavor::Stock => {
-                self.note = Some(("The stock firmware goes back with Restore stock, not Update.".into(), DANGER));
-            }
-            Ok(img) => {
-                self.note = None;
-                self.image = Some(img);
-            }
-            Err(e) => self.note = Some((e.to_string(), DANGER)),
+    fn set_source(&mut self, source: Source, cx: &mut Context<Self>) {
+        if !self.busy && source != self.source {
+            self.source = source;
+            self.note = None;
+            cx.notify();
         }
+    }
+
+    fn image(&self) -> Option<&Image> {
+        match self.source {
+            Source::Latest => self.latest.as_ref().map(|(img, _)| img),
+            Source::File => self.file.as_ref(),
+        }
+    }
+
+    fn check(&mut self, img: Result<Image, Error>) -> Option<Image> {
+        let refusal = match &img {
+            Ok(i) if self.action == Action::Update && !i.has_discflash => {
+                Some("This image has no /usr/sbin/discflash, so it cannot update over USB serial; use Install.".into())
+            }
+            Ok(i) if self.action == Action::Update && i.flavor == Flavor::Stock => Some("The stock firmware goes back with Restore stock, not Update.".into()),
+            Ok(_) => None,
+            Err(e) => Some(e.to_string()),
+        };
+        self.note = refusal.map(|n| (n, DANGER));
+        img.ok().filter(|_| self.note.is_none())
     }
 
     fn pick_file(&mut self, zip: bool, cx: &mut Context<Self>) {
@@ -213,7 +237,7 @@ impl Flasher {
                         let img = cx.background_executor().spawn(async move { image::open(&path) }).await;
                         let _ = this.update(cx, |this, cx| {
                             this.busy = false;
-                            this.set_image(img);
+                            this.file = this.check(img);
                             cx.notify();
                         });
                     })
@@ -231,7 +255,7 @@ impl Flasher {
         let rep = Reporter::new(move |e| shared.lock().unwrap().events.push_back(e));
         self.fetching = Some(rep.clone());
         self.busy = true;
-        self.image = None;
+        self.latest = None;
         self.note = None;
         self.stage = "Looking up the newest discfw image".into();
         self.progress = None;
@@ -249,14 +273,9 @@ impl Flasher {
                 this.busy = false;
                 this.fetching = None;
                 match r {
-                    Ok((rel, img)) => {
-                        this.set_image(Ok(img));
-                        if this.image.is_some() {
-                            this.note = Some((format!("Newest image: {} release of {}", rel.tag, rel.published), OK));
-                        }
-                    }
+                    Ok((rel, img)) => this.latest = this.check(Ok(img)).map(|img| (img, format!("{} release of {}", rel.tag, rel.published))),
                     Err(Error::Cancelled) => this.note = Some(("Download cancelled".into(), MUTED)),
-                    Err(e) => this.set_image(Err(e)),
+                    Err(e) => this.note = Some((e.to_string(), DANGER)),
                 }
                 cx.notify();
             });
@@ -312,8 +331,8 @@ impl Flasher {
         self.started = Instant::now();
         self.screen = Screen::Run;
         let action = self.action;
-        let image = self.image.clone();
-        let zip = self.stock_zip.clone();
+        let image = self.image().cloned();
+        let zip = if self.source == Source::File { self.stock_zip.clone() } else { None };
         std::thread::spawn(move || {
             let r = run_job(action, image, zip, &rep);
             let done = match r {
@@ -406,6 +425,48 @@ fn card(id: &'static str, heading: &'static str, text: &'static str) -> gpui::St
         .child(muted(text))
 }
 
+fn radio(id: &'static str, label: &'static str, selected: bool, enabled: bool) -> gpui::Stateful<gpui::Div> {
+    let r = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_sm()
+        .text_color(c(if enabled { TEXT } else { MUTED }))
+        .child(
+            div()
+                .size(px(16.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .border_2()
+                .border_color(c(if selected { ACCENT } else { MUTED }))
+                .when(selected, |d| d.child(div().size(px(8.)).rounded_full().bg(c(ACCENT)))),
+        )
+        .child(label);
+    if enabled { r.cursor_pointer() } else { r }
+}
+
+fn option_body() -> gpui::Div {
+    div().flex().flex_col().gap_2().pl(px(24.))
+}
+
+fn image_card(img: &Image, release: Option<&str>) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_3()
+        .rounded_md()
+        .bg(c(PANEL))
+        .child(div().text_sm().text_color(c(TEXT)).child(img.describe()))
+        .when_some(release, |d, r| d.child(muted(r.to_string())))
+        .child(muted(img.path.display().to_string()))
+        .child(muted(format!("sha256 {}", img.sha256)))
+}
+
 fn progress_bar(p: Option<(u64, u64)>) -> impl IntoElement {
     let frac = match p {
         Some((d, t)) if t > 0 => (d as f32 / t as f32).clamp(0.0, 1.0),
@@ -475,8 +536,8 @@ impl Flasher {
             .flex_col()
             .gap_4()
             .children(self.udev_banner(cx))
-            .child(card("a-install", "Install discfw", "Full write over USB in mask-ROM mode").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Install, cx))))
-            .child(card("a-update", "Update discfw", "The player already runs discfw: update it over USB").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Update, cx))))
+            .child(card("a-install", "Install", "Full write over USB in mask-ROM mode").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Install, cx))))
+            .child(card("a-update", "Update", "The player already runs discfw: update it over USB").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Update, cx))))
             .child(card("a-restore", "Restore stock firmware", "Put stock system back").on_click(cx.listener(|this, _, _, cx| this.choose(Action::Restore, cx))))
             .child(
                 div()
@@ -490,84 +551,91 @@ impl Flasher {
             )
     }
 
-    fn source(&mut self, cx: &mut Context<Self>) -> gpui::Div {
-        let mut d = div().flex().flex_col().gap_4();
-        if self.action == Action::Restore {
-            let what = match &self.stock_zip {
-                Some(p) => format!("FiiO update: {}", p.display()),
-                None => "FiiO's V2.57 update will be downloaded from fiio-firmware.fiio.net".into(),
-            };
-            d = d
-                .child(title("Restore stock firmware"))
-                .child(muted(what))
-                .child(div().flex().gap_2().child(button("zip", "Use a downloaded zip…", false, true).on_click(cx.listener(|this, _, _, cx| this.pick_file(true, cx)))))
-                .child(div().flex().gap_2().child(button("back", "Back", false, true).on_click(cx.listener(|this, _, _, cx| this.go(Screen::Home, cx)))).child(
-                    button("next", "Next", true, true).on_click(cx.listener(|this, _, _, cx| this.go(Screen::Connect, cx))),
-                ));
-            return d;
-        }
-        let heading = if self.action == Action::Install { "Install discfw" } else { "Update discfw" };
-        let fetching = self.fetching.is_some();
-        d = d
-            .child(title(heading))
-            .child(muted("Download the newest discfw image from GitHub, or choose an image file (*.squashfs)"))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(button("latest", "Download latest", true, !self.busy).on_click(cx.listener(|this, _, _, cx| {
-                        if !this.busy {
-                            this.download_latest(cx)
-                        }
-                    })))
-                    .child(button("file", "Choose file…", false, !self.busy).on_click(cx.listener(|this, _, _, cx| {
-                        if !this.busy {
-                            this.pick_file(false, cx)
-                        }
-                    }))),
-            );
-        if fetching {
-            let pct = percent(self.progress).map(|p| format!("  {p}%")).unwrap_or_default();
-            d = d.child(
-                div().flex().flex_col().gap_2().child(muted(format!("{}{pct}", self.stage))).child(progress_bar(self.progress)).child(div().flex().child(
-                    button("cancel-download", "Cancel", false, true).on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(r) = &this.fetching {
-                            r.cancel();
-                        }
-                        cx.notify();
-                    })),
-                )),
-            );
-        }
-        if let Some(img) = &self.image {
-            d = d.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p_3()
-                    .rounded_md()
-                    .bg(c(PANEL))
-                    .child(div().text_sm().text_color(c(TEXT)).child(img.describe()))
-                    .child(muted(img.path.display().to_string()))
-                    .child(muted(format!("sha256 {}", img.sha256))),
-            );
-        }
-        if let Some((n, col)) = &self.note {
-            d = d.child(colored(n.clone(), *col));
-        }
-        let ready = self.image.is_some() && !self.busy;
-        d.child(div().flex().gap_2().child(button("back", "Back", false, !fetching).on_click(cx.listener(move |this, _, _, cx| {
-            if !fetching {
-                this.go(Screen::Home, cx)
+    fn source_radios(&self, labels: [&'static str; 2], cx: &mut Context<Self>) -> [gpui::Stateful<gpui::Div>; 2] {
+        let enabled = !self.busy;
+        [(Source::Latest, "src-latest", labels[0]), (Source::File, "src-file", labels[1])].map(|(src, id, label)| {
+            radio(id, label, self.source == src, enabled).on_click(cx.listener(move |this, _, _, cx| this.set_source(src, cx)))
+        })
+    }
+
+    fn note_view(&self) -> Option<impl IntoElement> {
+        self.note.as_ref().map(|(n, col)| colored(n.clone(), *col))
+    }
+
+    fn choose_file_button(&self, zip: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let enabled = !self.busy;
+        div().flex().child(button("file", "Choose file…", false, enabled).on_click(cx.listener(move |this, _, _, cx| {
+            if !this.busy {
+                this.pick_file(zip, cx)
             }
-        }))).child(
-            button("next", "Next", true, ready).on_click(cx.listener(move |this, _, _, cx| {
-                if ready {
-                    this.go(Screen::Connect, cx)
+        })))
+    }
+
+    fn source(&mut self, cx: &mut Context<Self>) -> gpui::Div {
+        let fetching = self.fetching.is_some();
+        let restore = self.action == Action::Restore;
+        let heading = match self.action {
+            Action::Install => "Install",
+            Action::Update => "Update",
+            Action::Restore => "Restore stock firmware",
+        };
+        let labels = if restore {
+            ["Download FiiO's V2.57 update from fiio-firmware.fiio.net", "Use a downloaded FiiO update (zip)"]
+        } else {
+            ["Download the newest image from GitHub", "Use an image file (*.squashfs)"]
+        };
+        let [latest, file] = self.source_radios(labels, cx);
+        let body = match (self.source, restore) {
+            (Source::Latest, true) => None,
+            (Source::File, true) => Some(
+                option_body()
+                    .child(self.choose_file_button(true, cx))
+                    .when_some(self.stock_zip.as_ref(), |d, p| d.child(muted(p.display().to_string()))),
+            ),
+            (Source::Latest, false) => {
+                let mut b = option_body().child(div().flex().child(button("latest", "Download", true, !self.busy).on_click(cx.listener(|this, _, _, cx| {
+                    if !this.busy {
+                        this.download_latest(cx)
+                    }
+                }))));
+                if fetching {
+                    let pct = percent(self.progress).map(|p| format!("  {p}%")).unwrap_or_default();
+                    b = b.child(muted(format!("{}{pct}", self.stage))).child(progress_bar(self.progress)).child(div().flex().child(
+                        button("cancel-download", "Cancel", false, true).on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(r) = &this.fetching {
+                                r.cancel();
+                            }
+                            cx.notify();
+                        })),
+                    ));
                 }
-            })),
-        ))
+                Some(b.when_some(self.latest.as_ref(), |d, (img, rel)| d.child(image_card(img, Some(rel)))))
+            }
+            (Source::File, false) => Some(option_body().child(self.choose_file_button(false, cx)).when_some(self.file.as_ref(), |d, img| d.child(image_card(img, None)))),
+        };
+        let body = body.map(|b| b.children(self.note_view()));
+        let (first, second) = match self.source {
+            Source::Latest => (body, None),
+            Source::File => (None, body),
+        };
+        let ready = !self.busy && if restore { self.source == Source::Latest || self.stock_zip.is_some() } else { self.image().is_some() };
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(title(heading))
+            .child(div().flex().flex_col().gap_3().child(latest).children(first).child(file).children(second))
+            .child(div().flex().gap_2().child(button("back", "Back", false, !fetching).on_click(cx.listener(move |this, _, _, cx| {
+                if !fetching {
+                    this.go(Screen::Home, cx)
+                }
+            }))).child(
+                button("next", "Next", true, ready).on_click(cx.listener(move |this, _, _, cx| {
+                    if ready {
+                        this.go(Screen::Connect, cx)
+                    }
+                })),
+            ))
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) -> gpui::Div {
@@ -689,7 +757,8 @@ impl Flasher {
                 .flex()
                 .gap_2()
                 .child(button("again", "Back to start", true, true).on_click(cx.listener(|this, _, _, cx| {
-                    this.image = None;
+                    this.latest = None;
+                    this.file = None;
                     this.go(Screen::Home, cx)
                 })))
                 .child(button("copy-log", "Copy log", false, true).on_click(cx.listener(|this, _, _, cx| {
@@ -771,7 +840,8 @@ pub fn run(initial: Option<PathBuf>) {
                     if let Some(p) = &initial {
                         f.action = Action::Install;
                         f.screen = Screen::Source;
-                        f.set_image(image::open(p));
+                        f.source = Source::File;
+                        f.file = f.check(image::open(p));
                     }
                     f
                 })
