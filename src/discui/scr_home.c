@@ -10,9 +10,9 @@ struct tile {
 static const struct tile tiles[] = {
 	{ LV_SYMBOL_PLAY, "Playing", &scr_np },
 	{ LV_SYMBOL_DIRECTORY, "Folders", &scr_folders },
-	{ LV_SYMBOL_LIST, "Playlists", &scr_playlists },
+	{ LV_SYMBOL_FILE, "Playlists", &scr_playlists },
 	{ LV_SYMBOL_AUDIO, "Library", &scr_library },
-	{ LV_SYMBOL_SHUFFLE, "Queue", &scr_queue },
+	{ LV_SYMBOL_LIST, "Queue", &scr_queue },
 	{ LV_SYMBOL_SETTINGS, "Settings", &scr_settings },
 };
 

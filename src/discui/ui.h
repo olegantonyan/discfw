@@ -148,6 +148,7 @@ void folders_open_uri(const char *uri);
 void playlist_add_uris(char *const *uris, int n, const char *suggest);
 void settings_open_page(const char *page);
 const char *settings_page_id(void);
+const char *profile_label(const char *profile);
 int about_entries(const char *which);
 void about_qr(void);
 _Noreturn void ui_restart(void);

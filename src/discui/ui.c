@@ -471,9 +471,10 @@ void ui_restart(void)
 
 static struct modal *question(const char *kind, const char *text, void *cb, void *ctx, void (*on_close)(struct modal *m, int result))
 {
-	struct modal *m = modal_new(kind, text);
+	struct modal *m = modal_new(kind, NULL);
 	lv_obj_t *l = ui_label(m->root, app.font.l, text);
 
+	snprintf(m->title, sizeof(m->title), "%s", text);
 	m->cb = cb;
 	m->ctx = ctx;
 	m->on_close = on_close;

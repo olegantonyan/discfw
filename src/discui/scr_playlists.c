@@ -50,7 +50,7 @@ static void row(void *ctx, int idx, struct vrow *r)
 	char key[300];
 	const char *mode;
 
-	r->icon = LV_SYMBOL_LIST;
+	r->icon = LV_SYMBOL_FILE;
 	snprintf(r->text, sizeof(r->text), "%s", p->names[idx]);
 	r->active = !strcmp(p->names[idx], app_loaded_playlist());
 	mode_key(key, sizeof(key), p->names[idx]);

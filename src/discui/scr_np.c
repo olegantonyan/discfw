@@ -47,10 +47,22 @@ static void update_time(struct np *n)
 	lv_arc_set_value(n->ring, t ? (int)((uint64_t)e * 1000 / t) : 0);
 }
 
+static const char *rate_bits(char *buf, size_t len)
+{
+	unsigned b = app.mpd.bits;
+	int n = snprintf(buf, len, "%u.%u kHz", app.mpd.rate / 1000, app.mpd.rate % 1000 / 100);
+
+	if (b == MPD_SAMPLE_FORMAT_FLOAT)
+		snprintf(buf + n, len - n, " / float");
+	else if (b && b <= 32)
+		snprintf(buf + n, len - n, " / %u bit", b);
+	return buf;
+}
+
 static void update_format(struct np *n)
 {
 	const char *uri = app.mpd.cur.uri, *dot = strrchr(uri, '.');
-	char ext[8] = "";
+	char ext[8] = "", rb[48];
 
 	if (dot && strlen(dot) < sizeof(ext))
 		for (int i = 0; dot[i + 1]; i++)
@@ -59,8 +71,7 @@ static void update_format(struct np *n)
 		lv_label_set_text(n->fmt, ext);
 		return;
 	}
-	lv_label_set_text_fmt(n->fmt, "%s  %u.%u kHz / %u bit  %s", ext, app.mpd.rate / 1000, app.mpd.rate % 1000 / 100,
-			      app.mpd.bits, ui_out_symbol());
+	lv_label_set_text_fmt(n->fmt, "%s  %s  %s", ext, rate_bits(rb, sizeof(rb)), ui_out_symbol());
 }
 
 static bool animate(struct np *n)
@@ -294,11 +305,19 @@ static void sleep_picked(int idx, void *ctx)
 	sysc_send("sleep %d", sleep_mins[idx]);
 }
 
+static void info_line(char *buf, size_t len, const char *label, const char *val)
+{
+	size_t n = strlen(buf);
+
+	if (val[0] && n < len)
+		snprintf(buf + n, len - n, "%s: %s\n", label, val);
+}
+
 static void song_info(void)
 {
 	const struct song *s = &app.mpd.cur;
 	const struct lyr_found *l = lyrics_current();
-	char buf[3200], d[16], lyr[400], out[96];
+	char buf[3200] = "", d[16], lyr[400], out[96], fmt[96] = "", rb[48], ch[24], kbps[16] = "";
 
 	if (app.sys.out == OUT_USB)
 		snprintf(out, sizeof(out), "USB DAC (%s)", app.sys.usb_name);
@@ -309,12 +328,28 @@ static void song_info(void)
 			 l->l.n, l->file[0] ? "\n" : "", l->file);
 	else
 		snprintf(lyr, sizeof(lyr), "%s", lyrics_pending() ? "looking…" : "none");
-	snprintf(buf, sizeof(buf),
-		 "Title: %s\nArtist: %s\nAlbum: %s\nAlbum artist: %s\nDate: %s\nGenre: %s\nTrack: %s  Disc: %s\n"
-		 "Length: %s\nFormat: %u Hz, %u bit, %u ch\nBitrate: %u kbps\nOutput: %s\nLyrics: %s\n\n%s",
-		 s->title, s->artist, s->album, s->albumartist, s->date, s->genre, s->track, s->disc,
-		 fmt_time(d, sizeof(d), total_ms()), app.mpd.rate, app.mpd.bits, app.mpd.channels, app.mpd.kbps,
-		 out, lyr, s->uri);
+	if (app.mpd.channels > 2)
+		snprintf(ch, sizeof(ch), ", %u channels", app.mpd.channels);
+	else
+		snprintf(ch, sizeof(ch), "%s", app.mpd.channels == 1 ? ", mono" : app.mpd.channels == 2 ? ", stereo" : "");
+	if (app.mpd.rate)
+		snprintf(fmt, sizeof(fmt), "%s%s", rate_bits(rb, sizeof(rb)), ch);
+	if (app.mpd.kbps)
+		snprintf(kbps, sizeof(kbps), "%u kbps", app.mpd.kbps);
+	info_line(buf, sizeof(buf), "Title", s->title);
+	info_line(buf, sizeof(buf), "Artist", s->artist);
+	info_line(buf, sizeof(buf), "Album", s->album);
+	info_line(buf, sizeof(buf), "Album artist", s->albumartist);
+	info_line(buf, sizeof(buf), "Date", s->date);
+	info_line(buf, sizeof(buf), "Genre", s->genre);
+	info_line(buf, sizeof(buf), "Track", s->track);
+	info_line(buf, sizeof(buf), "Disc", s->disc);
+	info_line(buf, sizeof(buf), "Length", fmt_time(d, sizeof(d), total_ms()));
+	info_line(buf, sizeof(buf), "Format", fmt);
+	info_line(buf, sizeof(buf), "Bitrate", kbps);
+	info_line(buf, sizeof(buf), "Output", out);
+	info_line(buf, sizeof(buf), "Lyrics", lyr);
+	snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "\n%s", s->uri);
 	ui_info("Song info", buf);
 }
 

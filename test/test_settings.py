@@ -140,7 +140,7 @@ def test_power_page_opens_each_profile(ui):
     for value, label in PROFILES:
         ui.tap_row(f"Edit profile: {label}")
         assert ui.state()["page"] == f"power.{value}"
-        assert f"Profile: {value}" in ui.texts()
+        assert f"Profile: {label}" in ui.texts()
         ui.back()
         assert ui.state()["page"] == "power"
 

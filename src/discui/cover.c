@@ -456,11 +456,8 @@ const lv_image_dsc_t *cover_placeholder(void)
 	if (px)
 		return &d;
 	px = malloc(SIZE * SIZE * 4);
-	for (int y = 0; y < SIZE; y++)
-		for (int x = 0; x < SIZE; x++) {
-			float t = clampf((x + y) / (2.0f * SIZE));
-			px[y * SIZE + x] = argb(1, mix(0.05f, 0.12f, t), mix(0.22f, 0.10f, t), mix(0.25f, 0.18f, t));
-		}
+	for (int i = 0; i < SIZE * SIZE; i++)
+		px[i] = 0xff262626;
 	dsc_init(&d, (uint8_t *)px, SIZE, SIZE);
 	return &d;
 }

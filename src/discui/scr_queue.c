@@ -52,7 +52,7 @@ static void set_title(struct queue *q)
 	char buf[300];
 
 	if (!strncmp(o, "playlist:", 9))
-		snprintf(buf, sizeof(buf), LV_SYMBOL_LIST " %s", o + 9);
+		snprintf(buf, sizeof(buf), LV_SYMBOL_FILE " %s", o + 9);
 	else if (!strncmp(o, "folder:", 7))
 		snprintf(buf, sizeof(buf), LV_SYMBOL_DIRECTORY " %s", (slash = strrchr(o, '/')) ? slash + 1 : o + 7);
 	else

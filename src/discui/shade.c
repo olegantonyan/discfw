@@ -33,7 +33,7 @@ static void refresh(void)
 		lv_slider_set_value(vol, app.sys.volume, LV_ANIM_OFF);
 	if (!lv_obj_has_state(bright, LV_STATE_PRESSED))
 		lv_slider_set_value(bright, set_get_int("ui.brightness"), LV_ANIM_OFF);
-	snprintf(line, sizeof(line), "%s%s", app.sys.profile[0] ? app.sys.profile : "", app.sys.sleep_left ? "   " LV_SYMBOL_BELL " sleep" : "");
+	snprintf(line, sizeof(line), "%s%s", app.sys.profile[0] ? profile_label(app.sys.profile) : "", app.sys.sleep_left ? "   " LV_SYMBOL_BELL " sleep" : "");
 	if (app.sys.sleep_left)
 		snprintf(line + strlen(line), sizeof(line) - strlen(line), " %d min", (app.sys.sleep_left + 59) / 60);
 	lv_label_set_text(info, line);

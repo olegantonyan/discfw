@@ -221,7 +221,7 @@ def test_menu_song_info(ui, mpd):
     assert (st["modalk"], st["modalt"]) == ("info", "Song info")
     info = next(t for t in ui.texts("top") if t.startswith("Title:"))
     for line in ["Title: Dawn", "Artist: Alpha Band", "Album: First Light", "Date: 2001", "Genre: Rock",
-                 "Format: 44100 Hz, 16 bit, 1 ch", "Lyrics: synced, LRC file, UTF-8, 3 lines", DAWN]:
+                 "Format: 44.1 kHz / 16 bit, mono", "Lyrics: synced, LRC file, UTF-8, 3 lines", DAWN]:
         assert line in info.split("\n")
 
 

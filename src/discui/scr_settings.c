@@ -64,6 +64,16 @@ struct spage {
 	int target;
 };
 
+const char *profile_label(const char *profile)
+{
+	static char buf[32];
+	const struct set_def *d = set_lookup("power.battery");
+
+	if (!d || !set_choice_label(d, set_choice_index(d, profile), buf, sizeof(buf)))
+		snprintf(buf, sizeof(buf), "%s", profile);
+	return buf;
+}
+
 static const char *page_title(const char *id)
 {
 	static char buf[64];
@@ -72,7 +82,7 @@ static const char *page_title(const char *id)
 		if (!strcmp(pages[i].id, id))
 			return pages[i].title;
 	if (!strncmp(id, "power.", 6)) {
-		snprintf(buf, sizeof(buf), "Profile: %s", id + 6);
+		snprintf(buf, sizeof(buf), "Profile: %s", profile_label(id + 6));
 		return buf;
 	}
 	return id;
@@ -497,7 +507,7 @@ static void build(struct spage *p)
 	add_settings(p, p->id);
 	if (!strcmp(p->id, "power")) {
 		char line[64];
-		snprintf(line, sizeof(line), "Active now: %s (%s)", app.sys.profile[0] ? app.sys.profile : "?",
+		snprintf(line, sizeof(line), "Active now: %s (%s)", app.sys.profile[0] ? profile_label(app.sys.profile) : "?",
 			 app.sys.powered ? "charger" : "battery");
 		add_info(p, line);
 		for (int i = 0; i < 4; i++)
