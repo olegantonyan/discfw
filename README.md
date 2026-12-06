@@ -7,19 +7,22 @@ discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/dis
 
 Primary features:
 
-- Music playback with [MPD](https://www.musicpd.org/): gapless, with no delay before a track starts.
+- Music playback with [MPD](https://www.musicpd.org/): gapless, with no delay before a track starts. ReplayGain, 5 play orders, and resume at the same position after power-on.
+- Folders and library: play through folders, search, and lists of artists, albums, songs, genres, composers, years, recently added songs and hi-res songs.
+- Playlists and a queue with album or folder headers and sort presets. A queue with the full library opens immediately.
+- A new touch UI: a lock screen, quick controls, 4 cover styles and 9 accent colors. It is fast, also with a collection of approximately 55k songs.
+- Fast start: the UI is on the screen approximately 5 s after the kernel starts.
 - Equalizer: AutoEQ presets, a 10-band graphic equalizer and a parametric equalizer. A different preset for each output, each headphone jack and each set of Bluetooth headphones.
-- Longer battery life: approximately 20% less power than the stock firmware ([why](docs/BATTERY.md)).
-- A new touch UI. It is fast, also with a collection of more than 55k songs.
-- Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC and Opus, with a codec for each set of headphones. The battery level, the buttons and the absolute volume of the headphones.
+- Outputs: 3.5 mm and 4.4 mm jacks, S/PDIF on the 3.5 mm jack, and an external USB DAC on the USB-C port.
+- When you connect an external USB DAC, the sound moves to it. It keeps its own volume and EQ preset. Its buttons control the player.
+- Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD and LDAC, with a codec for each set of headphones. The battery level, the buttons and the absolute volume of the headphones.
+- Longer battery life: 11 % less current during playback, and 21–30 % less when playback stops ([why](docs/BATTERY.md)).
+- Battery: power profiles for battery power and for the charger, a charge limit of 50–100 % that you can skip 1 time, a lower charge current and a temperature limit.
+- Power-off at low battery, idle power-off and a sleep timer.
+- Modes: USB storage, USB DAC, Bluetooth receiver, AirPlay 2 receiver and RTP receiver (a stream from PipeWire on a PC).
 - CUE sheets, also sheets with errors and sheets in old Windows encodings.
 - Lyrics from the microSD card: synced LRC, and plain text from tags.
-- Modes: USB storage, USB DAC, Bluetooth receiver, AirPlay 2 receiver and RTP receiver (a stream from PipeWire on a PC).
-- S/PDIF output.
-- External USB DAC on the USB-C port: when you connect it, the sound moves to it. It uses its own volume control and its own EQ preset.
-- Wi-Fi with SSH, SFTP and MPD over the network. Any [MPD client](https://musicpd.org/clients) on the network can control the player.
-- mDNS: find the player on the network by its name.
-- Battery indicator, a charge limit that you can change and skip 1 time, power-off at low battery, and a sleep timer.
+- Wi-Fi with SSH, SFTP and MPD over the network, and a root shell over USB and SSH. Any [MPD client](https://musicpd.org/clients) on the network can control the player. With mDNS, you can find the player on the network by its name.
 - Button settings: set the action of each button for a push, a push 2 times and a hold. A button can have different actions when the screen is on and when it is off or locked.
 
 | | | |
