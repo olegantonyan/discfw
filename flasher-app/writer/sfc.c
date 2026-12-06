@@ -50,6 +50,7 @@
 #define GUARD           2000000u
 
 #define T_RESET   0
+#define T_RDID0   1
 #define T_RDID    2
 #define T_SETF    3
 #define T_GETF    4
@@ -139,11 +140,16 @@ void nand_init(void)
     cdt(4, CDT_LINK(0, 2, 0), CDT_XFER(1, 0, 1, 0x0f), 0, 0);
     cdt(5, CDT_LINK(1, 1, 0), CDT_XFER(3, 0, 0, 0x13), 0, 0);
     cdt(6, CDT_LINK(0, 2, 0), (1u << 25) | CDT_XFER(1, 0, 1, 0x0f), 0, 1);
-    cdt(7, CDT_LINK(0, 0, 0), CDT_XFER(2, 8, 1, 0x0b), 0, 0);
+    nand_set_cache_addr_bytes(2);
     cdt(8, CDT_LINK(0, 0, 0), CDT_XFER(0, 0, 0, 0x06), 0, 0);
     cdt(9, CDT_LINK(0, 2, 0), CDT_XFER(2, 0, 1, 0x02), 0, 0);
     cdt(10, CDT_LINK(0, 1, 0), CDT_XFER(3, 0, 0, 0x10), 0, 0);
     cdt(11, CDT_LINK(0, 1, 0), CDT_XFER(3, 0, 0, 0xd8), 0, 0);
+}
+
+void nand_set_cache_addr_bytes(u32 n)
+{
+    cdt(7, CDT_LINK(0, 0, 0), CDT_XFER(n, 8, 1, 0x0b), 0, 0);
 }
 
 static void send(u32 id, u32 len, u32 a0, u32 a1, u32 a2, u32 dir)
@@ -254,10 +260,10 @@ int nand_reset(void)
     return wait_ready(&st);
 }
 
-int nand_read_id(u32 *id)
+int nand_read_id(int with_addr, u32 *id)
 {
     u32 v = 0;
-    send(T_RDID, 2, 0, 0, 0, 0);
+    send(with_addr ? T_RDID : T_RDID0, 2, 0, 0, 0, 0);
     if (rd(&v, 2))
         return -1;
     *id = ((v & 0xffu) << 8) | ((v >> 8) & 0xffu);
@@ -278,12 +284,12 @@ int nand_read_cache(u32 col, u32 *dst, u32 len)
     return rd(dst, len);
 }
 
-int nand_program(u32 page, const u32 *src, u32 *status)
+int nand_program(u32 page, u32 col, const u32 *src, u32 *status)
 {
     send(T_WREN, 0, 0, 0, 0, 0);
     if (end())
         return -1;
-    send(T_PLOAD, NAND_PAGE, 0, 0, 0, 1);
+    send(T_PLOAD, NAND_PAGE, col, 0, 0, 1);
     if (wr(src, NAND_PAGE))
         return -2;
     send(T_PEXEC, 0, 0, page, 0, 0);

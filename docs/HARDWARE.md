@@ -8,7 +8,7 @@ Facts about the FiiO Snowsky Disc that matter for discfw. Sources: the stock V2.
 |---|---|---|---|
 | SoC | Ingenic X2000 | | |
 | RAM | Winbond W63AH6NKB LPDDR3, 128 MiB | | 117.5 MiB for Linux |
-| Flash | SPI NAND, 256 MiB (XTX XT26G02C on the unit we read) | SFC | `/dev/mtd0`…`7`, `/dev/mtdblock_bbt_ro2` |
+| Flash | SPI NAND, 256 MiB (XTX XT26G02C on the unit we read, HeYangTek HYF2GQ4U on another) | SFC | `/dev/mtd0`…`7`, `/dev/mtdblock_bbt_ro2` |
 | DAC | 2× Cirrus CS43131, one per channel | I2C-3 0x30 and 0x32, 400 kHz | `/dev/cs43131`, `/dev/cs43131c` |
 | Charger | SG Micro SGM41513 | I2C-2 0x1a | `/dev/sgm41513` |
 | Fuel gauge | CellWise CW2217 | I2C-2 0x64 | `/sys/class/power_supply/cw221X-bat` |
@@ -37,8 +37,8 @@ Facts about the FiiO Snowsky Disc that matter for discfw. Sources: the stock V2.
 
 Partitions (`mtd0`…`mtd7`) and what discfw writes: [DEVELOPMENT.md](DEVELOPMENT.md#flash-partitions).
 
-- NAND: 2 KiB + 128 B pages, 128 KiB blocks, 2048 blocks, ECC on the chip. FiiO's tables also list a HeYangTek HYF2GQ4U.
-- The stock kernel reads mtd2 through `mtdblock_bbt_ro`, which skips bad blocks. The flasher skips bad blocks by the same rule, so the kernel finds every image block where it expects it.
+- NAND: 2 KiB pages, 128 KiB blocks, 2048 blocks, ECC on the chip. FiiO's V2.57 kernel supports 21 chips of this size from 10 makers. The flasher accepts all of them (`flasher-app/writer/chips.h`) and addresses each one as that kernel does: ECC status, cache-read address width, and on the six two-plane chips the plane bit (column bit 12 = block bit 0).
+- The stock kernel reads mtd2 through `mtdblock_bbt_ro`, which skips bad blocks: a block is bad when byte 0 of its first page's spare area, read with ECC on, is not FFh. It keeps no bad-block table. The flasher uses the same rule, so the kernel finds every image block where it expects it.
 - diskOS's mask-ROM writer (`disc-flash`) writes 768 blocks (96 MiB) from the start of mtd2. The discfw squashfs is about 25 MiB; the rest is padding. The flasher app writes only the used blocks and skips blocks that already hold the same data. `disc-update` writes only the blocks that differ.
 
 ## Boot chain

@@ -18,7 +18,7 @@
 
 #define PLAN_MAGIC      0x50574644u
 #define STATUS_MAGIC    0x53574644u
-#define PROTO_VERSION   1u
+#define PROTO_VERSION   2u
 #define PLAN_SIZE       256u
 
 #define CMD_PROBE       1u
@@ -61,6 +61,8 @@
 #define S_FINAL_SHA     32
 #define S_BASE          40
 #define S_CYCLES        72
+#define S_ECC_UNCOR     88
+#define S_ECC_UNCOR_PG  89
 #define S_BAD           96
 #define S_OOB_P0        1024
 #define S_OOB_P1        2048
@@ -81,7 +83,6 @@
 #define E_PLAN          1
 #define E_NAND_ID       2
 #define E_SFC           3
-#define E_NOT_LOCKED    4
 #define E_IMAGE_SHA     5
 #define E_BASE_HEADER   6
 #define E_BASE_MISMATCH 7

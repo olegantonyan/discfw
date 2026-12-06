@@ -9,7 +9,7 @@ NM := $(CROSS)nm
 HOSTCC ?= cc
 B := ../target/writer
 SRC := start.S writer.c sfc.c sha256.c
-HDR := proto.h plan.h nand.h sha256.h
+HDR := proto.h plan.h nand.h sha256.h chips.h
 CFLAGS := -O2 -march=mips32r2 -EL -msoft-float -mno-abicalls -fno-pic -G0 -ffreestanding -nostdlib -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pie -no-pie -static -mno-check-zero-division -Wall -Wextra -Werror
 
 .PHONY: all install test clean

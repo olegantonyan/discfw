@@ -190,17 +190,20 @@ pub fn run(job: Job, rep: &Reporter) -> Result<Outcome> {
             rep.log(format!("step {}: {}, {} ms", s[S_STEPS] + 1, stage_name(state), took.as_millis()));
         }
     };
-    let full = if plan.command == CMD_PROBE { words(&rom.read(WR_STATUS, WR_STATUS_LEN as usize)?) } else { status.clone() };
     rep.log(format!("writer: {} steps in {:.1} s", status[S_STEPS], t0.elapsed().as_secs_f64()));
     if status[S_STATE] == ST_FAILED {
         return Err(Error::Device { msg: error_text(status[S_ERROR], status[S_DETAIL]), written: status[S_ERASED] != 0 });
     }
+    let full = words(&rom.read(WR_STATUS, if plan.command == CMD_PROBE { WR_STATUS_LEN as usize } else { 512 })?);
     let summary = match &job {
         Job::Write { image, .. } => {
             let final_sha = sha_at(&status, S_FINAL_SHA);
             let want = hex(&plan.image_sha);
             if final_sha != want {
                 return Err(Error::Device { msg: format!("read-back sha256 {final_sha}, expected {want}"), written: true });
+            }
+            if full[S_ECC_UNCOR] != 0 {
+                rep.log(format!("stock base hashed as V2.57 although {} page(s) reported uncorrectable ECC (first: page {})", full[S_ECC_UNCOR], full[S_ECC_UNCOR_PG]));
             }
             format!(
                 "{}: {} blocks written, {} unchanged, {} retried, {} bad blocks skipped; read back and verified",
@@ -243,17 +246,20 @@ pub fn status_lines(s: &[u32]) -> String {
     )
 }
 
+fn uncor_note(s: &[u32]) -> String {
+    match s[S_ECC_UNCOR] {
+        0 => String::new(),
+        n => format!(", {n} reported uncorrectable (first: page {})", s[S_ECC_UNCOR_PG]),
+    }
+}
+
 fn rep_written(state: u32) -> bool {
     state >= ST_WRITE
 }
 
 pub fn probe_report(s: &[u32]) -> String {
     let mut r = String::new();
-    let nand = match s[S_NAND_ID] {
-        0x0b12 => "XTX XT26G02C",
-        0xc892 => "GigaDevice GD5F2GM7",
-        _ => "unknown",
-    };
+    let nand = nand_name(s[S_NAND_ID]).unwrap_or("unknown");
     r += &format!("NAND {:04x} ({nand}), A0 {:#04x}, B0 {:#04x}\n", s[S_NAND_ID], s[S_A0], s[S_B0]);
     r += &format!(
         "CP0 Config0 {:#010x} (kseg0 cache mode {}), ROM's CP0 Status {:#010x} (IE {}), CPCCR {:#010x}, CPAPCR {:#010x}, CPMPCR {:#010x}\n",
@@ -271,9 +277,10 @@ pub fn probe_report(s: &[u32]) -> String {
         let ok = s[w] == base.len && sha == base.sha256;
         r += &format!("{name}: {} bytes, {} bad blocks, sha256 {sha} {}\n", s[w], s[w + 1], if ok { "= V2.57" } else { "!= V2.57" });
     }
+    r += &format!("stock base ECC: {} page(s) corrected{}\n", s[S_ECC_FIXED], uncor_note(s));
     let nbad = s[S_NBAD] as usize;
     let bad: Vec<String> = s[S_BAD..S_BAD + nbad.min(MAX_BAD as usize)].iter().map(|b| format!("{b} (mtd2 {})", b - MTD2_FIRST)).collect();
-    r += &format!("mtd2 bad blocks (OOB bytes 0-1 of page 0, ECC off): {nbad}: {}\n", bad.join(", "));
+    r += &format!("mtd2 bad blocks (OOB byte 0 of page 0 != ff, ECC on, as the stock kernel reads it): {nbad}: {}\n", bad.join(", "));
     let odd = |base: usize, label: &str| -> String {
         let list: Vec<String> = (0..MTD2_BLOCKS as usize)
             .filter(|&i| s[base + i] & 0xffff != 0xffff)

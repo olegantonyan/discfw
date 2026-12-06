@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Host test: the writer against a simulated XT26G02C (2048 blocks x 64 pages x 2048+128 bytes, protect/ECC
- * features, factory bad blocks, injected failures). Any erase or program outside mtd2 aborts the test. */
+/* Host test: the writer against a simulated 2 Gbit SPI NAND (2048 blocks x 64 pages x 2048+128 bytes, protect/ECC
+ * features, factory bad blocks, injected failures), as each chip of chips.h; a two-plane chip has a cache per plane, picked
+ * by the block for PAGE READ and PROGRAM EXECUTE and by column bit 12 for READ FROM CACHE and PROGRAM LOAD. Any erase or
+ * program outside mtd2 aborts the test. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "chips.h"
 #include "nand.h"
 #include "plan.h"
 #include "proto.h"
@@ -21,10 +24,12 @@ const u8 *sim_image;
 void writer_step(void);
 
 static u8 *pages[PAGES];
-static u8 cache[RAW];
-static u32 a0, b0, c0, nand_id, ncycles;
+static u8 cache[2][RAW];
+static u32 a0, b0, c0, nand_id, nand_id0, ncycles;
+static u32 cache_addr, chip_cache_addr, two_plane;
+static int id0_fails;
 static int bad_block[BLOCKS];
-static int ecc_corrected_page[PAGES];
+static u8 page_ecc[PAGES];
 static int program_fail_block = -1, program_fail_count;
 static unsigned erases, programs, erases_when_locked;
 static int failures;
@@ -54,9 +59,16 @@ static u8 *page_mem(u32 page)
 }
 
 u32 cycles(void) { return ncycles += 1000; }
-void nand_init(void) {}
+void nand_init(void) { cache_addr = 2; }
+void nand_set_cache_addr_bytes(u32 n) { cache_addr = n; }
 int nand_reset(void) { c0 = 0; return 0; }
-int nand_read_id(u32 *id) { *id = nand_id; return 0; }
+int nand_read_id(int with_addr, u32 *id)
+{
+    if (!with_addr && id0_fails)
+        return -1;
+    *id = with_addr ? nand_id : nand_id0;
+    return 0;
+}
 
 int nand_get_feature(u32 addr, u32 *val)
 {
@@ -73,21 +85,36 @@ int nand_set_feature(u32 addr, u32 val)
     return 0;
 }
 
+static u32 block_plane(u32 page) { return two_plane ? (page / PAGES_PER_BLOCK) & 1u : 0; }
+
+static u32 col_plane(u32 *col)
+{
+    u32 plane = two_plane ? (*col >> 12) & 1u : 0;
+    if (two_plane)
+        *col &= 0xfffu;
+    return plane;
+}
+
 int nand_page_read(u32 page, u32 *status)
 {
     if (page >= PAGES)
         abort();
-    memcpy(cache, page_mem(page), RAW);
-    c0 = (b0 & CFG_ECC_EN) && ecc_corrected_page[page] ? 0x10 : 0;
+    memcpy(cache[block_plane(page)], page_mem(page), RAW);
+    if (!(b0 & CFG_ECC_EN) && page_ecc[page])
+        cache[block_plane(page)][0] ^= 1;
+    c0 = (b0 & CFG_ECC_EN) ? (u32)page_ecc[page] << 4 : 0;
     *status = c0;
     return 0;
 }
 
 int nand_read_cache(u32 col, u32 *dst, u32 len)
 {
+    u32 plane = col_plane(&col);
+    if (cache_addr != chip_cache_addr)
+        col++;
     if (col + len > RAW)
         abort();
-    memcpy(dst, cache + col, len);
+    memcpy(dst, cache[plane] + col, len);
     return 0;
 }
 
@@ -103,14 +130,19 @@ static void guard_mtd2(u32 block, const char *op)
     }
 }
 
-int nand_program(u32 page, const u32 *src, u32 *status)
+int nand_program(u32 page, u32 col, const u32 *src, u32 *status)
 {
-    u32 i;
-    u8 *p;
+    u32 i, load = col_plane(&col);
+    u8 *p, *c;
+    if (col != 0)
+        abort();
+    memset(cache[load], 0xff, RAW);
+    memcpy(cache[load], src, NAND_PAGE);
+    c = cache[block_plane(page)];
     guard_mtd2(page / PAGES_PER_BLOCK, "program");
     programs++;
     c0 = 0;
-    if ((a0 & 0x38) || ((int)(page / PAGES_PER_BLOCK) == program_fail_block && program_fail_count > 0)) {
+    if ((a0 & A0_PROTECT) || ((int)(page / PAGES_PER_BLOCK) == program_fail_block && program_fail_count > 0)) {
         if ((int)(page / PAGES_PER_BLOCK) == program_fail_block)
             program_fail_count--;
         c0 = ST_PFAIL;
@@ -119,7 +151,7 @@ int nand_program(u32 page, const u32 *src, u32 *status)
     }
     p = page_mem(page);
     for (i = 0; i < NAND_PAGE; i++)
-        p[i] &= ((const u8 *)src)[i];
+        p[i] &= c[i];
     *status = c0;
     return 0;
 }
@@ -130,7 +162,7 @@ int nand_erase(u32 block, u32 *status)
     guard_mtd2(block, "erase");
     erases++;
     c0 = 0;
-    if (a0 & 0x38) {
+    if (a0 & A0_PROTECT) {
         erases_when_locked++;
         c0 = ST_EFAIL;
     } else {
@@ -141,13 +173,27 @@ int nand_erase(u32 block, u32 *status)
     return 0;
 }
 
-static void power_on(void)
+/* power-up A0 per the datasheets: Dosilicon and Zetta set bits 1-5, Foresee and Micron-style BP3-BP0 + TB */
+static void power_on_as(u32 id, int with_addr)
 {
-    a0 = 0x38;
+    u32 i, mid = id >> 8;
+    a0 = mid == 0xe5 || mid == 0xba ? 0x3e : mid == 0xcd || mid == 0x2c ? 0x7c : 0x38;
     b0 = 0x10;
     c0 = 0;
-    nand_id = 0x0b12;
+    nand_id = with_addr ? id : 0xffff;
+    nand_id0 = with_addr ? 0xffff : id;
+    id0_fails = 0;
+    chip_cache_addr = 2;
+    two_plane = 0;
+    memset(cache, 0xff, sizeof cache);
+    for (i = 0; i < sizeof(CHIPS) / sizeof(CHIPS[0]); i++)
+        if (CHIPS[i].id == id) {
+            chip_cache_addr = CHIPS[i].cache_addr;
+            two_plane = CHIPS[i].two_plane;
+        }
 }
+
+static void power_on(void) { power_on_as(0x0b12, 1); }
 
 static void mark_bad(u32 block)
 {
@@ -228,12 +274,12 @@ static void make_plan(u32 command, const u8 *image, u32 nblocks, u32 flags)
 
 static u32 run(void)
 {
-    u32 steps = 0, a0_before = a0;
+    u32 steps = 0, a0_before = a0, b0_before = b0;
     memset(status_buf, 0, sizeof status_buf);
     sim_status = status_buf;
     while (steps++ < 100000) {
         writer_step();
-        CHECK(a0 == a0_before, "NAND protection changed after step %u (a0=%02x)", steps, a0);
+        CHECK(a0 == a0_before && b0 == b0_before, "NAND registers changed after step %u (a0=%02x b0=%02x)", steps, a0, b0);
         if (status_buf[S_STATE] == ST_DONE || status_buf[S_STATE] == ST_FAILED)
             break;
     }
@@ -264,6 +310,90 @@ static void check_nand(const u8 *img, u32 nblocks)
             }
         lb++;
     }
+}
+
+static u32 field_mask(const struct chip *c) { return (1u << c->ecc_bits) - 1u; }
+
+/* every chip: accepted (directly or by the ID read without address byte), read at its cache address width and plane, and
+ * written; a base page's ECC status never decides the gate, its hash does; a written page the stock kernel would fail to
+ * read is rewritten */
+static void chip_tests(const u8 *img, const u8 *img2, u32 n)
+{
+    static const struct { u32 id, value; int uncor; } decode[] = {
+        {0x0b12, 2, 0}, {0x0b12, 8, 0}, {0x0b12, 15, 1}, {0xc952, 1, 0}, {0xc952, 2, 1}, {0xc952, 3, 1},
+        {0xc892, 3, 1}, {0x9ca1, 2, 0}, {0x9ca1, 3, 1}, {0xc8b2, 3, 0}, {0xc8b2, 7, 1}, {0xe5f2, 4, 1},
+        {0xe5f2, 5, 0}, {0x2c24, 2, 1}, {0x2c24, 3, 0},
+    };
+    const u32 base_page = 1104 * PAGES_PER_BLOCK + 5, mtd2_page = (MTD2_FIRST + 2) * PAGES_PER_BLOCK + 1;
+    u32 i, v, w, st;
+
+    for (i = 0; i < sizeof(CHIPS) / sizeof(CHIPS[0]); i++) {
+        const struct chip *c = &CHIPS[i];
+        power_on_as(c->id, !(i & 1));
+        make_plan(CMD_PROBE, NULL, 0, 0);
+        st = run();
+        CHECK(st == ST_DONE && status_buf[S_NAND_ID] == c->id, "chip %04x: probe state %u error %u", c->id, st, status_buf[S_ERROR]);
+        for (w = 0; w < 3; w++)
+            CHECK(memcmp((u8 *)&status_buf[S_BASE + w * 10 + 2], base[w].sha, 32) == 0, "chip %04x: base %u hashes differently", c->id, w);
+        for (v = 1; v <= field_mask(c); v++) {
+            int uncor = (c->ecc_bad >> v) & 1;
+            page_ecc[base_page] = (u8)v;
+            st = run();
+            CHECK(st == ST_DONE && status_buf[S_ECC_UNCOR] == (u32)uncor && status_buf[S_ECC_FIXED] == (u32)!uncor,
+                  "chip %04x ECC %u: state %u uncor %u fixed %u", c->id, v, st, status_buf[S_ECC_UNCOR], status_buf[S_ECC_FIXED]);
+        }
+        page_ecc[base_page] = 0;
+        sim_image = i & 1 ? img2 : img;
+        make_plan(CMD_WRITE, sim_image, n, 0);
+        st = run();
+        CHECK(st == ST_DONE && status_buf[S_WRITTEN] == n, "chip %04x: write state %u error %u detail %u", c->id, st, status_buf[S_ERROR],
+              status_buf[S_DETAIL]);
+        check_nand(sim_image, n);
+        make_plan(CMD_WRITE, sim_image, n, FLAG_SKIP_SAME);
+        st = run();
+        CHECK(st == ST_DONE && status_buf[S_SKIPPED] == n, "chip %04x: same image again: state %u skipped %u", c->id, st, status_buf[S_SKIPPED]);
+    }
+
+    for (i = 0; i < sizeof(decode) / sizeof(decode[0]); i++) {
+        power_on_as(decode[i].id, 1);
+        page_ecc[base_page] = (u8)decode[i].value;
+        make_plan(CMD_PROBE, NULL, 0, 0);
+        st = run();
+        CHECK(st == ST_DONE && status_buf[S_ECC_UNCOR] == (u32)decode[i].uncor && (!decode[i].uncor || status_buf[S_ECC_UNCOR_PG] == base_page),
+              "chip %04x ECC %u: uncorrectable %u, expected %d", decode[i].id, decode[i].value, status_buf[S_ECC_UNCOR], decode[i].uncor);
+    }
+
+    power_on_as(0xc952, 1);
+    page_ecc[base_page] = 3;
+    sim_image = img;
+    make_plan(CMD_WRITE, img, n, FLAG_SKIP_SAME);
+    st = run();
+    CHECK(st == ST_DONE && status_buf[S_ECC_UNCOR] == 1, "HYF2GQ4U: base page uncorrectable but hashing right: state %u error %u", st, status_buf[S_ERROR]);
+    check_nand(img, n);
+
+    page_mem(base_page)[100] ^= 0x40;
+    erases = programs = 0;
+    st = run();
+    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_BASE_ECC && status_buf[S_DETAIL] == base_page && erases == 0,
+          "HYF2GQ4U: corrupt uncorrectable base page: error %u detail %u", status_buf[S_ERROR], status_buf[S_DETAIL]);
+    page_ecc[base_page] = 0;
+    st = run();
+    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_BASE_MISMATCH && status_buf[S_DETAIL] == 1,
+          "corrupt base page with a clean status: error %u detail %u", status_buf[S_ERROR], status_buf[S_DETAIL]);
+    page_mem(base_page)[100] ^= 0x40;
+
+    page_ecc[mtd2_page] = 3;
+    make_plan(CMD_WRITE, img, n, 0);
+    st = run();
+    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_BLOCK && status_buf[S_DETAIL] == MTD2_FIRST + 2,
+          "HYF2GQ4U: written page reads ECC 3, which the stock kernel fails: error %u detail %u", status_buf[S_ERROR], status_buf[S_DETAIL]);
+    page_ecc[mtd2_page] = 1;
+    st = run();
+    CHECK(st == ST_DONE, "HYF2GQ4U: written page reads ECC 1 (corrected): state %u error %u", st, status_buf[S_ERROR]);
+    check_nand(img, n);
+    page_ecc[mtd2_page] = 0;
+
+    power_on();
 }
 
 static void hexs(const u8 *d, char *out)
@@ -306,12 +436,14 @@ int main(void)
     mark_bad(MTD2_FIRST + 5);
     mark_bad(MTD2_FIRST + 17);
     mark_bad(MTD2_FIRST + 900);
+    page_mem((MTD2_FIRST + 11) * PAGES_PER_BLOCK)[NAND_PAGE + 1] = 0x00;
+    page_mem((MTD2_FIRST + 12) * PAGES_PER_BLOCK + 1)[NAND_PAGE] = 0x00;
 
     make_plan(CMD_PROBE, NULL, 0, 0);
     st = run();
     CHECK(st == ST_DONE, "probe state %u error %u detail %u", st, status_buf[S_ERROR], status_buf[S_DETAIL]);
     CHECK(erases == 0 && programs == 0, "probe wrote");
-    CHECK(status_buf[S_NBAD] == 3 && status_buf[S_BAD] == MTD2_FIRST + 5, "probe bad list %u", status_buf[S_NBAD]);
+    CHECK(status_buf[S_NBAD] == 3 && status_buf[S_BAD] == MTD2_FIRST + 5, "probe bad list %u (stock reads OOB byte 0 of page 0 only)", status_buf[S_NBAD]);
     CHECK(status_buf[S_BASE + 2 * 10 + 1] == 1, "probe base bad count");
     CHECK((status_buf[S_OOB_P0 + 5] & 0xff) == 0 && status_buf[S_OOB_P0 + 6] == 0xffffffffu, "OOB dump");
     CHECK(status_buf[S_NAND_ID] == 0x0b12, "nand id");
@@ -334,11 +466,12 @@ int main(void)
     make_plan(CMD_WRITE, img2, n, FLAG_SKIP_SAME);
     program_fail_block = MTD2_FIRST + 7;
     program_fail_count = 1;
-    ecc_corrected_page[(MTD2_FIRST + 9) * PAGES_PER_BLOCK + 3] = 1;
+    page_ecc[(MTD2_FIRST + 9) * PAGES_PER_BLOCK + 3] = 2;
     st = run();
     CHECK(st == ST_DONE && status_buf[S_RETRIED] == 1, "retry: state %u retried %u error %u", st, status_buf[S_RETRIED], status_buf[S_ERROR]);
+    CHECK(status_buf[S_ECC_FIXED] > 0, "XT26G02C ECC 2 bits corrected counted as corrected");
     check_nand(img2, n);
-    ecc_corrected_page[(MTD2_FIRST + 9) * PAGES_PER_BLOCK + 3] = 0;
+    page_ecc[(MTD2_FIRST + 9) * PAGES_PER_BLOCK + 3] = 0;
 
     sim_image = img;
     make_plan(CMD_WRITE, img, n, 0);
@@ -367,14 +500,32 @@ int main(void)
 
     make_plan(CMD_WRITE, img, n, 0);
     a0 = 0;
+    b0 = 0;
+    page_ecc[(MTD2_FIRST + 3) * PAGES_PER_BLOCK + 2] = 15;
     st = run();
-    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_NOT_LOCKED && erases == 0, "unlocked at start: error %u", status_buf[S_ERROR]);
+    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_BLOCK && status_buf[S_DETAIL] == MTD2_FIRST + 3,
+          "found unlocked with ECC off: a written page that reads uncorrectable still fails: error %u detail %u", status_buf[S_ERROR], status_buf[S_DETAIL]);
+    page_ecc[(MTD2_FIRST + 3) * PAGES_PER_BLOCK + 2] = 0;
+    page_ecc[1104 * PAGES_PER_BLOCK + 5] = 1;
+    st = run();
+    CHECK(st == ST_DONE, "found unlocked with ECC off, a base page with corrected bits: state %u error %u", st, status_buf[S_ERROR]);
+    check_nand(img, n);
+    page_ecc[1104 * PAGES_PER_BLOCK + 5] = 0;
     power_on();
+    erases = 0;
 
     nand_id = 0xef21;
+    nand_id0 = 0x21ff;
     st = run();
-    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_NAND_ID, "unknown chip: error %u", status_buf[S_ERROR]);
+    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_NAND_ID && status_buf[S_DETAIL] == 0x21ffef21 && erases == 0,
+          "unknown chip: error %u detail %x", status_buf[S_ERROR], status_buf[S_DETAIL]);
+    id0_fails = 1;
+    st = run();
+    CHECK(st == ST_FAILED && status_buf[S_ERROR] == E_NAND_ID && status_buf[S_DETAIL] == 0xffffef21,
+          "unknown chip, no-address ID read failing: error %u detail %x", status_buf[S_ERROR], status_buf[S_DETAIL]);
     power_on();
+
+    chip_tests(img, img2, n);
 
     make_plan(CMD_WRITE, NULL, 1023, 0);
     st = run();

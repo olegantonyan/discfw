@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* discfw stage2 writer: called by the X2000 mask ROM (PROGRAM_START1) once per step, returns to it after a bounded
  * amount of work so the host can read the status block between steps. Writes only mtd2 (physical blocks 80-1103),
- * only after the V2.57 base gate passed, and leaves the NAND write-protected whenever it returns. */
+ * only after the V2.57 base gate passed, and puts the NAND's protection and configuration back as it found them
+ * whenever it returns. */
 #include "proto.h"
 #include "nand.h"
 #include "sha256.h"
 #include "plan.h"
+#include "chips.h"
 
 struct state {
     struct sha256 sha;
@@ -13,7 +15,8 @@ struct state {
     u32 part, part_len, part_ngood, part_page;
     u16 part_good[200];
     u16 map[WR_MAX_BLOCKS];
-    u32 a0, b0, phase_cycles_last;
+    u32 a0, b0, have_regs, phase_cycles_last;
+    u32 ecc_bits, ecc_bad, two_plane, part_uncor;
 };
 
 #ifdef HOST_SIM
@@ -44,7 +47,6 @@ static u32 read_saved_status(void) { return *(volatile u32 *)(WR_STATE + 0xff8u)
 
 static const u32 PART_START[3] = {16, 1104, 1168};
 static const u32 PART_BLOCKS[3] = {64, 64, 200};
-static const u32 KNOWN_IDS[] = {0x0b12, 0xc892};
 
 #ifndef HOST_SIM
 void *memset(void *d, int c, unsigned long n)
@@ -75,9 +77,22 @@ static void tick(void)
     ST->phase_cycles_last = now;
 }
 
+/* 0 clean, 1 corrected, -1 the stock kernel fails the read */
 static int ecc_class(u32 st)
 {
-    return (int)((st >> 4) & 3u);
+    u32 v = (st >> 4) & ((1u << ST->ecc_bits) - 1u);
+    if ((ST->ecc_bad >> v) & 1u)
+        return -1;
+    return v != 0;
+}
+
+static const struct chip *find_chip(u32 id)
+{
+    u32 i;
+    for (i = 0; i < sizeof(CHIPS) / sizeof(CHIPS[0]); i++)
+        if (CHIPS[i].id == id)
+            return &CHIPS[i];
+    return 0;
 }
 
 static int fail(u32 err, u32 detail)
@@ -104,6 +119,12 @@ static int same(const u8 *a, const u8 *b)
     return 1;
 }
 
+/* as the stock kernel addresses a page's cache on two-plane chips */
+static u32 col_of(u32 page, u32 col)
+{
+    return ST->two_plane && (page / PAGES_PER_BLOCK) & 1u ? col | 0x1000u : col;
+}
+
 /* OOB bytes 0..3 of a page, ECC as currently configured */
 static int oob_word(u32 page, u32 *out)
 {
@@ -111,7 +132,7 @@ static int oob_word(u32 page, u32 *out)
     for (t = 0; t < 6; t++) {
         if (t > 0 && nand_reset())
             continue;
-        if (nand_page_read(page, &st) == 0 && nand_read_cache(NAND_PAGE, out, 4) == 0)
+        if (nand_page_read(page, &st) == 0 && nand_read_cache(col_of(page, NAND_PAGE), out, 4) == 0)
             return 0;
     }
     return -1;
@@ -120,37 +141,41 @@ static int oob_word(u32 page, u32 *out)
 static int ecc_off(void) { return nand_set_feature(FEAT_CONFIG, ST->b0 & ~CFG_ECC_EN); }
 static int ecc_on(void) { return nand_set_feature(FEAT_CONFIG, ST->b0 | CFG_ECC_EN); }
 
-/* Linux spinand rule: bad when OOB byte 0 or 1 of page 0 (ECC off) is not 0xff; two reads must agree.
- * 0 good, 1 bad, -1 unreadable. ECC must be off. */
-static int is_bad(u32 block)
+/* the stock kernel's rule: bad when OOB byte 0 of page 0 (ECC on) is not 0xff; two reads must agree.
+ * 0 good, 1 bad, -1 unreadable; *word = OOB bytes 0..3 */
+static int is_bad(u32 block, u32 *word)
 {
-    u32 a, b;
-    if (oob_word(block * PAGES_PER_BLOCK, &a) || oob_word(block * PAGES_PER_BLOCK, &b) || (a & 0xffffu) != (b & 0xffffu))
+    u32 b;
+    if (oob_word(block * PAGES_PER_BLOCK, word) || oob_word(block * PAGES_PER_BLOCK, &b) || (*word & 0xffu) != (b & 0xffu))
         return -1;
-    return (a & 0xffffu) != 0xffffu;
+    return (*word & 0xffu) != 0xffu;
 }
 
-/* page with ECC: 0 clean, 1 corrected, -1 uncorrectable, -2 I/O error */
+/* page with ECC, buf filled even when uncorrectable: 0 clean, 1 corrected, -1 uncorrectable, -2 I/O error */
 static int read_page(u32 page, u32 *buf)
 {
     u32 st;
-    int c;
-    if (nand_page_read(page, &st))
+    if (nand_page_read(page, &st) || nand_read_cache(col_of(page, 0), buf, NAND_PAGE))
         return -2;
-    c = ecc_class(st);
-    if (c == 2)
-        return -1;
-    if (nand_read_cache(0, buf, NAND_PAGE))
-        return -2;
-    return c ? 1 : 0;
+    return ecc_class(st);
+}
+
+/* the base is judged by its hash; an uncorrectable status only names the likely culprit */
+static void note_uncor(u32 page)
+{
+    if (STATUS[S_ECC_UNCOR]++ == 0)
+        STATUS[S_ECC_UNCOR_PG] = page;
+    if (!ST->part_uncor)
+        ST->part_uncor = page + 1;
 }
 
 static int step_init(void)
 {
     const struct plan *p = PLAN;
+    const struct chip *chip;
     struct sha256 c;
     u8 d[32];
-    u32 id, i, known = 0;
+    u32 id, id0 = 0xffffu;
 
     STATUS[S_MAGIC] = STATUS_MAGIC;
     STATUS[S_VERSION] = PROTO_VERSION;
@@ -170,19 +195,27 @@ static int step_init(void)
         return fail(E_PLAN, 3);
 
     nand_init();
-    if (nand_reset() || nand_read_id(&id))
+    if (nand_reset() || nand_read_id(1, &id))
         return fail(E_SFC, 1);
     STATUS[S_NAND_ID] = id;
-    for (i = 0; i < sizeof(KNOWN_IDS) / sizeof(KNOWN_IDS[0]); i++)
-        known |= KNOWN_IDS[i] == id;
-    if (!known)
-        return fail(E_NAND_ID, id);
+    chip = find_chip(id);
+    if (!chip) {
+        if (nand_read_id(0, &id0) == 0 && (chip = find_chip(id0)))
+            STATUS[S_NAND_ID] = id0;
+        if (nand_reset())
+            return fail(E_SFC, 1);
+        if (!chip)
+            return fail(E_NAND_ID, (id0 << 16) | id);
+    }
+    ST->ecc_bits = chip->ecc_bits;
+    ST->ecc_bad = chip->ecc_bad;
+    ST->two_plane = chip->two_plane;
+    nand_set_cache_addr_bytes(chip->cache_addr);
     if (nand_get_feature(FEAT_PROTECT, &ST->a0) || nand_get_feature(FEAT_CONFIG, &ST->b0))
         return fail(E_SFC, 2);
+    ST->have_regs = 1;
     STATUS[S_A0] = ST->a0;
     STATUS[S_B0] = ST->b0;
-    if (!(ST->b0 & CFG_ECC_EN) || (ST->a0 & 0x3au) != 0x38u)
-        return fail(E_NOT_LOCKED, (ST->a0 << 8) | ST->b0);
     ST->part = 0;
     ST->part_len = 0;
     STATUS[S_TOTAL] = p->command == CMD_WRITE ? p->nblocks * BLOCK_SIZE : 0;
@@ -220,51 +253,39 @@ static u32 le32(const u8 *b) { return ((u32)b[3] << 24) | ((u32)b[2] << 16) | ((
 static int gate_open_part(void)
 {
     const struct plan *p = PLAN;
-    u32 w = ST->part, b, nbad = 0, buf[NAND_PAGE / 4];
+    u32 w = ST->part, b, page, word, nbad = 0, buf[NAND_PAGE / 4];
     volatile u32 *out = STATUS + S_BASE + w * 10;
     const u8 *h = (const u8 *)buf;
     int r;
 
-    if (ecc_off())
-        return fail(E_SFC, 3);
     ST->part_ngood = 0;
     for (b = PART_START[w]; b < PART_START[w] + PART_BLOCKS[w]; b++) {
-        r = is_bad(b);
-        if (r < 0) {
-            ecc_on();
+        r = is_bad(b, &word);
+        if (r < 0)
             return fail(E_OOB_UNSTABLE, b);
-        }
         if (r)
             nbad++;
         else
             ST->part_good[ST->part_ngood++] = (u16)b;
         tick();
     }
-    if (ecc_on())
-        return fail(E_SFC, 4);
     out[1] = nbad;
     if (ST->part_ngood == 0)
         return fail(E_BASE_HEADER, w);
-    r = read_page(ST->part_good[0] * PAGES_PER_BLOCK, buf);
-    if (r == -1)
-        return fail(E_BASE_ECC, ST->part_good[0] * PAGES_PER_BLOCK);
-    if (r < 0)
+    page = ST->part_good[0] * PAGES_PER_BLOCK;
+    r = read_page(page, buf);
+    if (r == -2)
         return fail(E_SFC, 5);
-    if (w < 2) {
-        if (be32(h) != 0x27051956u)
-            return fail(E_BASE_HEADER, w);
-        ST->part_len = be32(h + 12) + 64u;
-    } else {
-        if (le32(h) != 0x73717368u || le32(h + 44) != 0)
-            return fail(E_BASE_HEADER, w);
-        ST->part_len = (le32(h + 40) + 4095u) & ~4095u;
-    }
+    if (w < 2 ? be32(h) != 0x27051956u : le32(h) != 0x73717368u || le32(h + 44) != 0)
+        return r == -1 ? fail(E_BASE_ECC, page) : fail(E_BASE_HEADER, w);
+    ST->part_len = w < 2 ? be32(h + 12) + 64u : (le32(h + 40) + 4095u) & ~4095u;
     out[0] = ST->part_len;
     if (ST->part_len > ST->part_ngood * BLOCK_SIZE)
         return fail(E_BASE_HEADER, w);
     if (p->command == CMD_WRITE && ST->part_len != p->base[w].len)
         return fail(E_BASE_MISMATCH, w);
     ST->part_page = 0;
+    ST->part_uncor = 0;
     sha256_init(&ST->sha);
     return 0;
 }
@@ -284,11 +305,12 @@ static int step_gate(void)
             u32 off = ST->part_page * NAND_PAGE, n = ST->part_len - off < NAND_PAGE ? ST->part_len - off : NAND_PAGE;
             u32 page = ST->part_good[ST->part_page / PAGES_PER_BLOCK] * PAGES_PER_BLOCK + ST->part_page % PAGES_PER_BLOCK;
             r = read_page(page, buf);
-            if (r == -1)
-                return fail(E_BASE_ECC, page);
-            if (r < 0)
+            if (r == -2)
                 return fail(E_SFC, 6);
-            STATUS[S_ECC_FIXED] += (u32)r;
+            if (r < 0)
+                note_uncor(page);
+            else
+                STATUS[S_ECC_FIXED] += (u32)r;
             sha256_update(&ST->sha, buf, n);
             STATUS[S_HASHED] += n;
             ST->part_page++;
@@ -300,7 +322,7 @@ static int step_gate(void)
         sha256_final(&ST->sha, d);
         put_sha(S_BASE + w * 10 + 2, d);
         if (p->command == CMD_WRITE && !same(d, p->base[w].sha))
-            return fail(E_BASE_MISMATCH, w);
+            return ST->part_uncor ? fail(E_BASE_ECC, ST->part_uncor - 1) : fail(E_BASE_MISMATCH, w);
         ST->part++;
         ST->part_len = 0;
     }
@@ -317,21 +339,27 @@ static int step_scan(void)
     u32 b, i, nbad = 0, lb = 0, w;
     int r;
 
-    if (ecc_off())
-        return fail(E_SFC, 7);
-    for (i = 0; i < MTD2_BLOCKS; i++) {
-        b = MTD2_FIRST + i;
-        if (p->command == CMD_PROBE) {
+    if (p->command == CMD_PROBE) {
+        if (ecc_off())
+            return fail(E_SFC, 7);
+        for (i = 0; i < MTD2_BLOCKS; i++) {
+            b = MTD2_FIRST + i;
             if (oob_word(b * PAGES_PER_BLOCK, &w) == 0)
                 STATUS[S_OOB_P0 + i] = w;
             if (oob_word(b * PAGES_PER_BLOCK + 1, &w) == 0)
                 STATUS[S_OOB_P1 + i] = w;
+            tick();
         }
-        r = is_bad(b);
-        if (r < 0) {
-            ecc_on();
+        if (ecc_on())
+            return fail(E_SFC, 8);
+    }
+    for (i = 0; i < MTD2_BLOCKS; i++) {
+        b = MTD2_FIRST + i;
+        r = is_bad(b, &w);
+        if (r < 0)
             return fail(E_OOB_UNSTABLE, b);
-        }
+        if (p->command == CMD_PROBE)
+            STATUS[S_OOB_P0_ECC + i] = w;
         if (r) {
             if (nbad < MAX_BAD)
                 STATUS[S_BAD + nbad] = b;
@@ -340,13 +368,6 @@ static int step_scan(void)
             ST->map[lb++] = (u16)b;
         }
         tick();
-    }
-    if (ecc_on())
-        return fail(E_SFC, 8);
-    if (p->command == CMD_PROBE) {
-        for (i = 0; i < MTD2_BLOCKS; i++)
-            if (oob_word((MTD2_FIRST + i) * PAGES_PER_BLOCK, &w) == 0)
-                STATUS[S_OOB_P0_ECC + i] = w;
     }
     STATUS[S_NBAD] = nbad;
     if (nbad > MAX_BAD)
@@ -380,7 +401,7 @@ static int unlock(void)
     u32 a0 = 0xff;
     if (nand_set_feature(FEAT_PROTECT, 0) || nand_set_feature(FEAT_CONFIG, ST->b0 | CFG_ECC_EN))
         return -1;
-    return nand_get_feature(FEAT_PROTECT, &a0) || a0 != 0 ? -1 : 0;
+    return nand_get_feature(FEAT_PROTECT, &a0) || (a0 & A0_PROTECT) ? -1 : 0;
 }
 
 /* erase + program + read back; returns tries used (1..3) or -1 */
@@ -396,7 +417,8 @@ static int write_block(u32 pb, const u32 *src)
             continue;
         bad = 0;
         for (k = 0; k < PAGES_PER_BLOCK && !bad; k++)
-            bad = nand_program(pb * PAGES_PER_BLOCK + k, src + k * (NAND_PAGE / 4), &st) || (st & ST_PFAIL);
+            bad = nand_program(pb * PAGES_PER_BLOCK + k, col_of(pb * PAGES_PER_BLOCK + k, 0), src + k * (NAND_PAGE / 4), &st) ||
+                  (st & ST_PFAIL);
         tick();
         for (k = 0; k < PAGES_PER_BLOCK && !bad; k++) {
             r = read_page(pb * PAGES_PER_BLOCK + k, buf);
@@ -482,7 +504,7 @@ static int step_final(void)
 
 static void relock(void)
 {
-    if (STATUS[S_A0] == 0 && STATUS[S_B0] == 0)
+    if (!ST->have_regs)
         return;
     nand_set_feature(FEAT_PROTECT, ST->a0);
     nand_set_feature(FEAT_CONFIG, ST->b0);
@@ -497,6 +519,8 @@ void writer_step(void)
         step_init();
     else if (STATUS[S_MAGIC] != STATUS_MAGIC)
         fail(E_STATE, state);
+    else if (state >= ST_GATE && state <= ST_FINAL && ecc_on())
+        fail(E_SFC, 9);
     else if (state == ST_IMAGE)
         step_image();
     else if (state == ST_GATE)

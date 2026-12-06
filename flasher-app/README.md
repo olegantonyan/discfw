@@ -39,11 +39,12 @@ discfw-flasher gui IMAGE          open the window with an image already chosen
 ## How a full write works
 
 1. The boot ROM loads a RAM loader (from diskOS) and our writer (`writer/`).
-2. The writer checks that the kernel and the recovery system are FiiO V2.57. If not, it stops before it writes
-   anything.
+2. The writer accepts only a NAND chip FiiO's V2.57 kernel supports, then checks by SHA-256 that the kernel and the
+   recovery system are FiiO V2.57. If not, it stops before it writes anything.
 3. The image is uploaded. Only the used part is sent (about 22 MB for discfw). The writer checks its SHA-256.
-4. The writer finds bad blocks the same way the Linux kernel does. It skips blocks that already hold the same data and
-   writes the rest. It reads back every written block.
+4. The writer finds bad blocks by the stock kernel's rule, so the kernel finds every block where it expects it. It
+   skips blocks that already hold the same data and writes the rest. It reads back every written block and writes
+   again any page whose ECC status the stock kernel would refuse.
 5. At the end it reads the whole image back and checks its SHA-256.
 
 The writer works in short steps, so the program shows real progress and knows when it is done.

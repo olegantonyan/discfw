@@ -11,7 +11,7 @@ pub const WR_MAX_BLOCKS: u32 = 768;
 
 pub const PLAN_MAGIC: u32 = 0x5057_4644;
 pub const STATUS_MAGIC: u32 = 0x5357_4644;
-pub const PROTO_VERSION: u32 = 1;
+pub const PROTO_VERSION: u32 = 2;
 pub const PLAN_SIZE: u32 = 256;
 
 pub const CMD_PROBE: u32 = 1;
@@ -50,6 +50,8 @@ pub const S_IMG_SHA: usize = 24;
 pub const S_FINAL_SHA: usize = 32;
 pub const S_BASE: usize = 40;
 pub const S_CYCLES: usize = 72;
+pub const S_ECC_UNCOR: usize = 88;
+pub const S_ECC_UNCOR_PG: usize = 89;
 pub const S_BAD: usize = 96;
 pub const S_OOB_P0: usize = 1024;
 pub const S_OOB_P1: usize = 2048;
@@ -68,7 +70,6 @@ pub const E_OK: u32 = 0;
 pub const E_PLAN: u32 = 1;
 pub const E_NAND_ID: u32 = 2;
 pub const E_SFC: u32 = 3;
-pub const E_NOT_LOCKED: u32 = 4;
 pub const E_IMAGE_SHA: u32 = 5;
 pub const E_BASE_HEADER: u32 = 6;
 pub const E_BASE_MISMATCH: u32 = 7;
@@ -81,21 +82,51 @@ pub const E_NO_SPACE: u32 = 13;
 pub const E_FINAL: u32 = 14;
 pub const E_STATE: u32 = 15;
 
+/// Every chip in `writer/chips.h`: the 2 Gbit 2 KiB-page SPI NANDs of FiiO's stock V2.57 kernel.
+pub const NAND_CHIPS: &[(u32, &str)] = &[
+    (0xc8d2, "GigaDevice GD5F2GQ4UB"),
+    (0xc8b2, "GigaDevice GD5F2GQ4UC"),
+    (0xc852, "GigaDevice GD5F2GQ5UE"),
+    (0xc832, "GigaDevice GD5F2GQ5UExxH"),
+    (0xc892, "GigaDevice GD5F2GM7UE"),
+    (0xc222, "Macronix MX35LF2GE4AB"),
+    (0xc226, "Macronix MX35LF2GE4AD"),
+    (0xc2a6, "Macronix MX35UF2GE4AD"),
+    (0xa1e2, "Paragon PN26G02AW"),
+    (0xe572, "Dosilicon DS35Q2GA"),
+    (0xe5f2, "Dosilicon DS35Q2GB"),
+    (0xe522, "Dosilicon DS35Q2GA-1V8"),
+    (0xe5b2, "Dosilicon DS35Q2GBS"),
+    (0xcd72, "Foresee F35SQA002G"),
+    (0x0bf2, "XTX XT26G02B"),
+    (0x0b12, "XTX XT26G02C"),
+    (0xba72, "Zetta ZD35Q2GA"),
+    (0x2c24, "XTX XT26G02E"),
+    (0xa1e5, "FMSH FM25S02A"),
+    (0xc952, "HeYangTek HYF2GQ4U"),
+    (0x9ca1, "XCSP XCSP2AAWH"),
+];
+
+pub fn nand_name(id: u32) -> Option<&'static str> {
+    NAND_CHIPS.iter().find(|c| c.0 == id).map(|c| c.1)
+}
+
 pub fn error_text(e: u32, detail: u32) -> String {
     match e {
         E_PLAN => format!("the writer rejected the flash plan ({detail})"),
-        E_NAND_ID => format!("unknown NAND chip (ID {detail:04x}); this flasher knows XT26G02C and GD5F2GM7"),
-        E_SFC => format!("the NAND controller did not respond ({detail})"),
-        E_NOT_LOCKED => format!(
-            "the NAND is not in its power-on state (A0/B0 {detail:04x}); power the Disc off fully and start mask-ROM mode again"
+        E_NAND_ID => format!(
+            "unknown NAND chip (ID {:04x}, {:04x} read without the address byte): not one of the 256 MiB chips FiiO's V2.57 firmware supports",
+            detail & 0xffff,
+            detail >> 16
         ),
+        E_SFC => format!("the NAND controller did not respond ({detail})"),
         E_IMAGE_SHA => "the image arrived corrupted over USB (sha256 differs); try another cable or port".into(),
         E_BASE_HEADER => format!("{} has no valid header", base_name(detail)),
         E_BASE_MISMATCH => format!(
             "{} is not FiiO V2.57's; discfw installs only on a Disc with stock V2.57 kernel and recovery (update the stock firmware to V2.57 first)",
             base_name(detail)
         ),
-        E_BASE_ECC => format!("uncorrectable NAND error in the stock base at page {detail}"),
+        E_BASE_ECC => format!("the stock base reads back different from V2.57, and page {detail} reports an uncorrectable NAND error"),
         E_TOO_MANY_BAD => format!("{detail} bad blocks in the rootfs partition"),
         E_OOB_UNSTABLE => format!("bad-block marker of block {detail} reads inconsistently"),
         E_UNLOCK => "could not unlock the NAND for writing".into(),
@@ -165,12 +196,23 @@ mod tests {
         same!(
             S_MAGIC, S_VERSION, S_STATE, S_ERROR, S_DETAIL, S_STEPS, S_ERASED, S_NAND_ID, S_A0, S_B0, S_CONFIG0, S_CPCCR,
             S_CPAPCR, S_CPMPCR, S_DONE, S_WRITTEN, S_SKIPPED, S_RETRIED, S_ECC_FIXED, S_NBAD, S_PHYS, S_HASHED, S_TOTAL, S_CP0_STATUS,
-            S_IMG_SHA, S_FINAL_SHA, S_BASE, S_CYCLES, S_BAD, S_OOB_P0, S_OOB_P1, S_OOB_P0_ECC, ST_NEW, ST_IMAGE, ST_GATE,
-            ST_SCAN, ST_WRITE, ST_FINAL, ST_DONE, ST_FAILED, E_OK, E_PLAN, E_NAND_ID, E_SFC, E_NOT_LOCKED, E_IMAGE_SHA,
+            S_IMG_SHA, S_FINAL_SHA, S_BASE, S_CYCLES, S_ECC_UNCOR, S_ECC_UNCOR_PG, S_BAD, S_OOB_P0, S_OOB_P1, S_OOB_P0_ECC, ST_NEW, ST_IMAGE, ST_GATE,
+            ST_SCAN, ST_WRITE, ST_FINAL, ST_DONE, ST_FAILED, E_OK, E_PLAN, E_NAND_ID, E_SFC, E_IMAGE_SHA,
             E_BASE_HEADER, E_BASE_MISMATCH, E_BASE_ECC, E_TOO_MANY_BAD, E_OOB_UNSTABLE, E_UNLOCK, E_BLOCK, E_NO_SPACE,
             E_FINAL, E_STATE
         );
         let in_header = defs.keys().filter(|k| k.starts_with("S_") || k.starts_with("ST_") || k.starts_with("E_")).count();
         assert!(checked >= in_header, "proto.h has constants the Rust mirror lacks");
+    }
+
+    #[test]
+    fn names_every_chip_of_chips_h() {
+        let text = include_str!("../../../../writer/chips.h");
+        let mut ids: Vec<u32> = text.lines().filter_map(|l| u32::from_str_radix(l.trim().strip_prefix("{0x")?.split(',').next()?, 16).ok()).collect();
+        let mut named: Vec<u32> = super::NAND_CHIPS.iter().map(|c| c.0).collect();
+        assert_eq!(ids.len(), 21);
+        ids.sort();
+        named.sort();
+        assert_eq!(ids, named);
     }
 }
