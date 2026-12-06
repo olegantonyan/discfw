@@ -1,8 +1,6 @@
 # Mainline Linux port (parked)
 
-One goal of discfw is to replace FiiO's 4.4.94 kernel with mainline Linux. A port to **Linux 7.4** (2026-11-25 and 2026-11-26) has almost the same features as discfw on the stock kernel. The work on it **stopped** on 2026-11-26 because boots from NAND were not reliable. You can continue it later from the branch **`kernel-74`** of this repository.
-
-The branch starts from the first discfw version. Thus it does not have the current UI, discsys or the battery work. Its README links to research notes that are not published. This page replaces those notes.
+One goal of discfw is to replace FiiO's 4.4.94 kernel with mainline Linux. A port to **Linux 7.4** has almost the same features as discfw on the stock kernel. The work on it **stopped** because boots from NAND were not reliable. You can continue it later from the branch **`kernel-74`** of this repository.
 
 ## What worked
 
