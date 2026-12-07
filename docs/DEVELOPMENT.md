@@ -144,14 +144,14 @@ The workflow also runs on each pull request, with an image from the commit of th
 
 ### Releases
 
-To make a release, set the date of its section in `CHANGELOG.md`. Then publish a release on GitHub: Releases → Draft a new release. Make a new tag on `master`. The tag is the version, for example `1.0.0`. Copy the section from `CHANGELOG.md` into the release notes.
+The firmware version is in the file `VERSION`. To make a release, set the version in `VERSION` and the date of its section in `CHANGELOG.md`. Then publish a release on GitHub: Releases → Draft a new release. Make a new tag on `master` with the same version, for example `1.0.0`. The build does not read the tag. Copy the section from `CHANGELOG.md` into the release notes.
 
 When you publish the release, both workflows start:
 
-- `build.yml` builds the image with the version, and the flasher app for macOS and Windows from the same commit. It adds these files and `sha256sums.txt` to the release. This takes approximately 40 minutes. Until then, the flasher app ignores the release, because it has no image.
+- `build.yml` builds the image with the version from `VERSION`, and the flasher app for macOS and Windows from the same commit. It adds these files and `sha256sums.txt` to the release. This takes approximately 40 minutes. Until then, the flasher app ignores the release, because it has no image.
 - `flasher-packages.yml` publishes the Linux packages of the flasher app to the [stable package repository](https://repositories.omnipackage.org/discfw-flasher/stable/install.html).
 
-The firmware version comes from the tag through `DISCFW_VERSION`. A build without this variable is a nightly build:
+Only a build with `DISCFW_RELEASE=1` reads `VERSION`. `build.yml` sets this variable for a published release. All other builds are nightly builds:
 
 | | Release `1.0.0` | Nightly build |
 |---|---|---|
@@ -160,7 +160,7 @@ The firmware version comes from the tag through `DISCFW_VERSION`. A build withou
 | `/etc/os-release` `VERSION`, mDNS TXT `version` | `1.0.0` | The build time |
 | Image file | `discfw-1.0.0.squashfs` | `discfw-20261206-0bfd510.squashfs` |
 
-The flasher app has a different version: `version` in `flasher-app/Cargo.toml`. The tag does not change it.
+The flasher app has a different version: `version` in `flasher-app/Cargo.toml`. It does not use `VERSION`.
 
 ## Flash with scripts
 

@@ -9,9 +9,11 @@ date +%s > "$TARGET/etc/discfw-build"
 version=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 commit=$(GIT_OPTIONAL_LOCKS=0 git -C "$BOARD" rev-parse --short=7 HEAD 2>/dev/null) || commit=unknown
 [ "$commit" = unknown ] || GIT_OPTIONAL_LOCKS=0 git -C "$BOARD" diff --quiet HEAD -- 2>/dev/null || commit="$commit-dirty"
-shown=${DISCFW_VERSION:-$version}
+release=
+[ -z "$DISCFW_RELEASE" ] || release=$(cat "$BOARD/../../VERSION")
+shown=${release:-$version}
 {
-	echo "discfw $version $commit${DISCFW_VERSION:+ $DISCFW_VERSION}"
+	echo "discfw $version $commit${release:+ $release}"
 	echo "buildroot $BR2_VERSION"
 } > "$TARGET/etc/discfw-release"
 cat > "$TARGET/usr/lib/os-release" <<EOF

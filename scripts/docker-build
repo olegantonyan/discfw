@@ -24,4 +24,4 @@ USERNS=
 [ "$("$ENGINE" info -f '{{.Host.Security.Rootless}}' 2> /dev/null)" = true ] && USERNS=--userns=keep-id
 TTY=
 [ -t 0 ] && [ -t 1 ] && TTY=-it
-exec "$ENGINE" run --rm --init $TTY $USERNS --security-opt label=disable -v "$TOP:$TOP" -v "$CCACHE:/ccache" -e BR2_CCACHE_DIR=/ccache -e DISCFW_VERSION -w "$TOP" "$IMAGE" "$@"
+exec "$ENGINE" run --rm --init $TTY $USERNS --security-opt label=disable -v "$TOP:$TOP" -v "$CCACHE:/ccache" -e BR2_CCACHE_DIR=/ccache -e DISCFW_RELEASE -w "$TOP" "$IMAGE" "$@"

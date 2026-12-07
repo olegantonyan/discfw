@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 env:
-  DISCFW_VERSION: ${{ github.event.release.tag_name }}
+  DISCFW_RELEASE: ${{ github.event_name == 'release' && '1' || '' }}
 
 concurrency:
   group: build-${{ github.ref }}
@@ -103,11 +103,11 @@ jobs:
       - run: scripts/docker-build
       - name: name the image
         run: |
-          read -r _ stamp commit _ < output/target/etc/discfw-release
+          read -r _ stamp commit release _ < output/target/etc/discfw-release
           [ "$commit" = "${SHA::7}" ] || { echo "image commit '$commit', expected ${SHA::7}"; exit 1; }
           day=${stamp%%T*}
           mkdir -p dist
-          cp output/images/rootfs.squashfs "dist/discfw-${DISCFW_VERSION:-${day//-/}-$commit}.squashfs"
+          cp output/images/rootfs.squashfs "dist/discfw-${release:-${day//-/}-$commit}.squashfs"
           ls -l dist
           df -h /
       - uses: actions/upload-artifact@v7
@@ -143,7 +143,7 @@ jobs:
         run: |
           cd dist
           sha256sum -- * > sha256sums.txt
-          gh release upload --clobber "$DISCFW_VERSION" *
+          gh release upload --clobber "$GITHUB_REF_NAME" *
       - name: publish the nightly release
         if: github.ref == 'refs/heads/master'
         env:
