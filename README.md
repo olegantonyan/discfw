@@ -58,7 +58,7 @@ Procedure:
    - macOS and Windows: the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly).
 2. Get the image `discfw-DATE-COMMIT.squashfs` from the nightly release. Alternatively, the flasher can download the latest image.
 3. Start `discfw-flasher`.
-4. Choose **Install**. Select **Use an image file (*.squashfs)** and choose the image, or select **Download the newest image from GitHub** and click **Download**.
+4. Choose **Install**. Select **Use an image file (*.squashfs)** and choose the image, or select **Download the newest image from GitHub**, select **Stable** or **Nightly**, and click **Download**.
 5. Put the player into **mask-ROM mode**:
    1. Turn off the player.
    2. Hold **Volume Down**.

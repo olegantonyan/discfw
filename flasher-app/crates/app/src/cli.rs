@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use discfw_flasher_core::image::{self, Flavor, Image};
 use discfw_flasher_core::maskrom::session::{self, Job};
 use discfw_flasher_core::platform::udev;
 use discfw_flasher_core::serial::update;
-use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, release, stock};
+use discfw_flasher_core::release::{self, Channel};
+use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, stock};
 
 #[derive(Parser)]
 #[command(name = "discfw-flasher", version = crate::VERSION, about = "Install, update or remove discfw on the FiiO Snowsky Disc. Without arguments: the graphical flasher.")]
@@ -17,15 +18,24 @@ pub struct Cli {
     pub cmd: Option<Cmd>,
 }
 
+#[derive(Args)]
+pub struct Source {
+    /// discfw image (*.squashfs); omit with --latest or --nightly
+    image: Option<PathBuf>,
+    /// download the newest stable discfw image from GitHub
+    #[arg(long, conflicts_with_all = ["image", "nightly"])]
+    latest: bool,
+    /// download the newest nightly discfw image from GitHub
+    #[arg(long, conflicts_with = "image")]
+    nightly: bool,
+}
+
 #[derive(Subcommand)]
 pub enum Cmd {
     /// Full write over USB in mask-ROM mode (power off, hold Volume Down, plug USB)
     Install {
-        /// discfw image (*.squashfs); omit with --latest
-        image: Option<PathBuf>,
-        /// download the newest discfw image from GitHub (nightly included)
-        #[arg(long, conflicts_with = "image")]
-        latest: bool,
+        #[command(flatten)]
+        src: Source,
         /// rewrite blocks even when they already hold the same data
         #[arg(long)]
         no_skip: bool,
@@ -43,9 +53,8 @@ pub enum Cmd {
     },
     /// Update a player that runs discfw, over its USB serial console (no mask-ROM needed)
     Update {
-        image: Option<PathBuf>,
-        #[arg(long, conflicts_with = "image")]
-        latest: bool,
+        #[command(flatten)]
+        src: Source,
         /// serial port (default: the one discfw player found)
         #[arg(long)]
         port: Option<String>,
@@ -66,9 +75,8 @@ pub enum Cmd {
     },
     /// Check an image file (no device needed)
     Check {
-        image: Option<PathBuf>,
-        #[arg(long, conflicts_with = "image")]
-        latest: bool,
+        #[command(flatten)]
+        src: Source,
     },
     /// Open the window with an image already chosen
     #[cfg(feature = "gui")]
@@ -122,16 +130,21 @@ fn confirm(what: &str, yes: bool) -> Result<(), Error> {
     if line.trim() == "flash" { Ok(()) } else { Err(Error::Cancelled) }
 }
 
-fn resolve(image: Option<PathBuf>, latest: bool, rep: &Reporter) -> Result<Image, Error> {
-    let path = match (image, latest) {
+fn resolve(src: Source, rep: &Reporter) -> Result<Image, Error> {
+    let channel = if src.latest {
+        Some(Channel::Stable)
+    } else {
+        src.nightly.then_some(Channel::Nightly)
+    };
+    let path = match (src.image, channel) {
         (Some(p), _) => p,
-        (None, true) => {
-            rep.stage("Looking up the newest discfw image");
-            let r = release::latest()?;
-            rep.log(format!("{} ({}), {}", r.tag, r.published, r.asset));
+        (None, Some(ch)) => {
+            rep.stage(format!("Looking up the newest {} discfw image", ch.name()));
+            let r = release::latest(ch)?;
+            rep.log(format!("{}: {}", r.name, r.asset));
             release::download(&r, rep)?
         }
-        (None, false) => return Err(Error::Image("give an image file, or --latest".into())),
+        (None, None) => return Err(Error::Image("give an image file, --latest or --nightly".into())),
     };
     image::open(&path)
 }
@@ -150,16 +163,16 @@ fn full_write(img: &Image, skip_same: bool, yes: bool, rep: &Reporter) -> Result
 pub fn run(cmd: Cmd) -> Result<(), Error> {
     let rep = reporter();
     match cmd {
-        Cmd::Check { image, latest } => {
-            let img = resolve(image, latest, &rep)?;
+        Cmd::Check { src } => {
+            let img = resolve(src, &rep)?;
             println!("{}: {}\nsha256 {}", img.path.display(), img.describe(), img.sha256);
             if let Flavor::Discfw { .. } = img.flavor {
                 println!("update over USB serial: {}", if img.has_discflash { "yes" } else { "no (no /usr/sbin/discflash)" });
             }
             Ok(())
         }
-        Cmd::Install { image, latest, no_skip, yes } => {
-            let img = resolve(image, latest, &rep)?;
+        Cmd::Install { src, no_skip, yes } => {
+            let img = resolve(src, &rep)?;
             if img.flavor == Flavor::Stock {
                 eprintln!("this is FiiO's stock rootfs");
             }
@@ -170,8 +183,8 @@ pub fn run(cmd: Cmd) -> Result<(), Error> {
             let img = image::open(&path)?;
             full_write(&img, true, yes, &rep)
         }
-        Cmd::Update { image, latest, port, yes } => {
-            let img = resolve(image, latest, &rep)?;
+        Cmd::Update { src, port, yes } => {
+            let img = resolve(src, &rep)?;
             eprintln!("image: {} ({})", img.path.display(), img.describe());
             confirm("Copies the image to the player, restarts it into the image once, then writes the NAND blocks that differ.", yes)?;
             let summary = update::update(&img, port.as_deref(), &rep)?;

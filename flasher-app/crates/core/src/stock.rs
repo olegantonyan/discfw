@@ -91,7 +91,7 @@ pub fn image(zip: Option<&Path>, rep: &Reporter) -> Result<PathBuf> {
     }
     let zip_path = match zip {
         Some(p) => p.to_path_buf(),
-        None => cache::fetch(ZIP_URL, ZIP_NAME, ZIP_SHA256, rep)?,
+        None => cache::fetch(&cache::dir(), ZIP_URL, ZIP_NAME, ZIP_SHA256, rep)?,
     };
     build_from_zip(&zip_path, &cache::dir(), rep)
 }

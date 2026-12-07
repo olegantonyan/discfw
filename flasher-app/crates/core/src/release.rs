@@ -1,8 +1,7 @@
-//! The newest discfw release on GitHub (the nightly prerelease included): a `*.squashfs` asset listed in the release's
-//! `sha256sums.txt`.
+//! The discfw image of a release channel on GitHub: a `*.squashfs` asset listed in the release's `sha256sums.txt`.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -10,8 +9,39 @@ use crate::{Error, Reporter, Result, cache};
 
 pub const REPO: &str = "olegantonyan/discfw";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    Stable,
+    Nightly,
+}
+
+impl Channel {
+    pub fn name(self) -> &'static str {
+        match self {
+            Channel::Stable => "stable",
+            Channel::Nightly => "nightly",
+        }
+    }
+
+    fn url(self) -> String {
+        match self {
+            Channel::Stable => format!("https://api.github.com/repos/{REPO}/releases/latest"),
+            Channel::Nightly => format!("https://api.github.com/repos/{REPO}/releases/tags/nightly"),
+        }
+    }
+
+    fn missing(self) -> &'static str {
+        match self {
+            Channel::Stable => "No stable discfw release yet. Choose Nightly, or an image file.",
+            Channel::Nightly => "The nightly release is being rebuilt. Try again in a minute.",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Release {
+    pub channel: Channel,
+    pub name: String,
     pub tag: String,
     pub published: String,
     pub asset: String,
@@ -29,7 +59,7 @@ fn url_of(assets: &[Value], name: &str) -> Option<String> {
 }
 
 /// The image of one release: its first `.squashfs` asset that `sums` (the release's sha256sums.txt) lists.
-pub fn pick(release: &Value, sums: &str) -> Option<Release> {
+pub fn pick(release: &Value, sums: &str, channel: Channel) -> Option<Release> {
     assets(release).iter().find_map(|a| {
         let name = a["name"].as_str()?;
         if !name.ends_with(".squashfs") {
@@ -40,8 +70,11 @@ pub fn pick(release: &Value, sums: &str) -> Option<Release> {
             let (h, n) = (it.next()?, it.next()?);
             (n.trim_start_matches('*') == name && h.len() == 64).then(|| h.to_ascii_lowercase())
         })?;
+        let tag = release["tag_name"].as_str().unwrap_or("").to_string();
         Some(Release {
-            tag: release["tag_name"].as_str().unwrap_or("").to_string(),
+            channel,
+            name: release["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(&tag).to_string(),
+            tag,
             published: release["published_at"].as_str().unwrap_or("").get(..10).unwrap_or("").to_string(),
             asset: name.to_string(),
             url: a["browser_download_url"].as_str().unwrap_or("").to_string(),
@@ -51,31 +84,29 @@ pub fn pick(release: &Value, sums: &str) -> Option<Release> {
     })
 }
 
-pub fn latest() -> Result<Release> {
-    let v = cache::get_json(&format!("https://api.github.com/repos/{REPO}/releases?per_page=30"))?;
-    for r in v.as_array().map(Vec::as_slice).unwrap_or_default() {
-        let a = assets(r);
-        if !a.iter().any(|x| x["name"].as_str().is_some_and(|n| n.ends_with(".squashfs"))) {
-            continue;
-        }
-        let Some(sums_url) = url_of(&a, "sha256sums.txt") else { continue };
-        if let Some(rel) = pick(r, &cache::get_text(&sums_url)?) {
-            return Ok(rel);
-        }
-    }
-    Err(Error::Net(format!("{REPO} has no release with a discfw image yet; choose an image file")))
+pub fn latest(channel: Channel) -> Result<Release> {
+    let missing = || Error::Net(channel.missing().into());
+    let r = cache::get_json(&channel.url())?.ok_or_else(missing)?;
+    let sums_url = url_of(&assets(&r), "sha256sums.txt").ok_or_else(missing)?;
+    pick(&r, &cache::get_text(&sums_url)?, channel).ok_or_else(missing)
 }
 
-/// Downloads the image into the cache and removes older discfw images there.
+/// Downloads the image into the channel's cache folder and removes other discfw images there.
 pub fn download(r: &Release, rep: &Reporter) -> Result<PathBuf> {
-    let path = cache::fetch(&r.url, &r.asset, &r.sha256, rep)?;
-    for e in fs::read_dir(cache::dir())?.flatten() {
+    let dir = cache::dir().join(r.channel.name());
+    let path = cache::fetch(&dir, &r.url, &r.asset, &r.sha256, rep)?;
+    prune(&dir, &r.asset);
+    prune(&cache::dir(), "");
+    Ok(path)
+}
+
+fn prune(dir: &Path, keep: &str) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name != r.asset && name.starts_with("discfw-") && name.ends_with(".squashfs") {
+        if name != keep && name.starts_with("discfw-") && name.ends_with(".squashfs") {
             let _ = fs::remove_file(e.path());
         }
     }
-    Ok(path)
 }
 
 #[cfg(test)]
@@ -101,8 +132,10 @@ mod tests {
     #[test]
     fn picks_the_listed_image() {
         let sums = format!("{}  discfw-flasher-linux-x86_64.tar.gz\n{}  discfw-20261203-abc1234.squashfs\n", "0".repeat(64), SHA.to_uppercase());
-        let r = pick(&nightly(), &sums).unwrap();
+        let r = pick(&nightly(), &sums, Channel::Nightly).unwrap();
         assert_eq!(r.tag, "nightly");
+        assert_eq!(r.name, "nightly");
+        assert_eq!(r.channel, Channel::Nightly);
         assert_eq!(r.published, "2026-12-03");
         assert_eq!(r.asset, "discfw-20261203-abc1234.squashfs");
         assert_eq!(r.url, "https://x/new.squashfs");
@@ -112,13 +145,41 @@ mod tests {
 
     #[test]
     fn binary_mode_sums_line() {
-        let r = pick(&nightly(), &format!("{SHA} *discfw-20261203-abc1234.squashfs\n")).unwrap();
+        let r = pick(&nightly(), &format!("{SHA} *discfw-20261203-abc1234.squashfs\n"), Channel::Nightly).unwrap();
         assert_eq!(r.asset, "discfw-20261203-abc1234.squashfs");
     }
 
     #[test]
     fn no_image_without_a_listed_hash() {
-        assert!(pick(&nightly(), &format!("{SHA}  discfw-flasher-linux-x86_64.tar.gz\n")).is_none());
-        assert!(pick(&nightly(), &format!("{}  discfw-20261203-abc1234.squashfs\n", &SHA[..63])).is_none());
+        assert!(pick(&nightly(), &format!("{SHA}  discfw-flasher-linux-x86_64.tar.gz\n"), Channel::Nightly).is_none());
+        assert!(pick(&nightly(), &format!("{}  discfw-20261203-abc1234.squashfs\n", &SHA[..63]), Channel::Nightly).is_none());
+    }
+
+    #[test]
+    fn stable_release() {
+        let rel = serde_json::json!({
+            "tag_name": "1.0.0",
+            "name": "discfw 1.0.0",
+            "published_at": "2026-12-10T12:00:00Z",
+            "assets": [{"name": "discfw-1.0.0.squashfs", "browser_download_url": "https://x/1.0.0.squashfs", "size": 4}]
+        });
+        let r = pick(&rel, &format!("{SHA}  discfw-1.0.0.squashfs\n"), Channel::Stable).unwrap();
+        assert_eq!((r.name.as_str(), r.tag.as_str(), r.asset.as_str()), ("discfw 1.0.0", "1.0.0", "discfw-1.0.0.squashfs"));
+        assert!(Channel::Stable.url().ends_with("/releases/latest"));
+        assert!(Channel::Nightly.url().ends_with("/releases/tags/nightly"));
+    }
+
+    #[test]
+    fn prunes_other_images_only() {
+        let dir = std::env::temp_dir().join(format!("discfw-prune-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for f in ["discfw-1.0.0.squashfs", "discfw-0.9.0.squashfs", "discfw-flasher.zip", "stock.bin"] {
+            fs::write(dir.join(f), b"x").unwrap();
+        }
+        prune(&dir, "discfw-1.0.0.squashfs");
+        let mut left: Vec<_> = fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["discfw-1.0.0.squashfs", "discfw-flasher.zip", "stock.bin"]);
     }
 }

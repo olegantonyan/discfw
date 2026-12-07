@@ -10,7 +10,8 @@ use discfw_flasher_core::image::{self, Flavor, Image};
 use discfw_flasher_core::maskrom::{session, usb};
 use discfw_flasher_core::platform::udev;
 use discfw_flasher_core::serial::{console, update};
-use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, release, stock};
+use discfw_flasher_core::release::{self, Channel};
+use discfw_flasher_core::{AFTER_FULL_WRITE, Error, Event, Reporter, stock};
 use gpui::{
     App, Bounds, ClipboardItem, Context, FontWeight, Hsla, ResizeEdge, SharedString, TitlebarOptions, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, relative, rgb, size,
@@ -60,6 +61,7 @@ struct Flasher {
     screen: Screen,
     action: Action,
     source: Source,
+    channel: Channel,
     latest: Option<(Image, String)>,
     file: Option<Image>,
     stock_zip: Option<PathBuf>,
@@ -100,6 +102,7 @@ impl Flasher {
             screen: Screen::Home,
             action: Action::Install,
             source: Source::Latest,
+            channel: Channel::Stable,
             latest: None,
             file: None,
             stock_zip: None,
@@ -199,6 +202,15 @@ impl Flasher {
         }
     }
 
+    fn set_channel(&mut self, channel: Channel, cx: &mut Context<Self>) {
+        if !self.busy && channel != self.channel {
+            self.channel = channel;
+            self.latest = None;
+            self.note = None;
+            cx.notify();
+        }
+    }
+
     fn image(&self) -> Option<&Image> {
         match self.source {
             Source::Latest => self.latest.as_ref().map(|(img, _)| img),
@@ -257,14 +269,15 @@ impl Flasher {
         self.busy = true;
         self.latest = None;
         self.note = None;
-        self.stage = "Looking up the newest discfw image".into();
+        let channel = self.channel;
+        self.stage = format!("Looking up the newest {} discfw image", channel.name());
         self.progress = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_executor()
                 .spawn(async move {
-                    let rel = release::latest()?;
+                    let rel = release::latest(channel)?;
                     let path = release::download(&rel, &rep)?;
                     Ok::<_, Error>((rel, image::open(&path)?))
                 })
@@ -273,7 +286,7 @@ impl Flasher {
                 this.busy = false;
                 this.fetching = None;
                 match r {
-                    Ok((rel, img)) => this.latest = this.check(Ok(img)).map(|img| (img, format!("{} release of {}", rel.tag, rel.published))),
+                    Ok((rel, img)) => this.latest = this.check(Ok(img)).map(|img| (img, rel.name)),
                     Err(Error::Cancelled) => this.note = Some(("Download cancelled".into(), MUTED)),
                     Err(e) => this.note = Some((e.to_string(), DANGER)),
                 }
@@ -558,6 +571,26 @@ impl Flasher {
         })
     }
 
+    fn channel_switch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let enabled = !self.busy;
+        div().flex().rounded_md().border_1().border_color(c(BORDER)).children([(Channel::Stable, "ch-stable", "Stable"), (Channel::Nightly, "ch-nightly", "Nightly")].map(
+            |(ch, id, label)| {
+                let selected = self.channel == ch;
+                let s = div()
+                    .id(id)
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when(selected, |d| d.bg(c(PANEL_HOVER)))
+                    .text_color(c(if selected && enabled { TEXT } else { MUTED }))
+                    .child(label);
+                if enabled { s.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.set_channel(ch, cx))) } else { s }
+            },
+        ))
+    }
+
     fn note_view(&self) -> Option<impl IntoElement> {
         self.note.as_ref().map(|(n, col)| colored(n.clone(), *col))
     }
@@ -593,11 +626,13 @@ impl Flasher {
                     .when_some(self.stock_zip.as_ref(), |d, p| d.child(muted(p.display().to_string()))),
             ),
             (Source::Latest, false) => {
-                let mut b = option_body().child(div().flex().child(button("latest", "Download", true, !self.busy).on_click(cx.listener(|this, _, _, cx| {
-                    if !this.busy {
-                        this.download_latest(cx)
-                    }
-                }))));
+                let mut b = option_body().child(div().flex().items_center().gap_2().child(self.channel_switch(cx)).child(
+                    button("latest", "Download", true, !self.busy).on_click(cx.listener(|this, _, _, cx| {
+                        if !this.busy {
+                            this.download_latest(cx)
+                        }
+                    })),
+                ));
                 if fetching {
                     let pct = percent(self.progress).map(|p| format!("  {p}%")).unwrap_or_default();
                     b = b.child(muted(format!("{}{pct}", self.stage))).child(progress_bar(self.progress)).child(div().flex().child(

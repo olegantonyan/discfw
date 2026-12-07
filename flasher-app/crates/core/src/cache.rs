@@ -30,14 +30,14 @@ pub fn agent() -> ureq::Agent {
         .into()
 }
 
-pub fn get_json(url: &str) -> Result<serde_json::Value> {
-    let mut resp = agent()
-        .get(url)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| Error::Net(format!("{url}: {e}")))?;
+/// `None` on HTTP 404.
+pub fn get_json(url: &str) -> Result<Option<serde_json::Value>> {
+    let mut resp = match agent().get(url).header("Accept", "application/vnd.github+json").call() {
+        Err(ureq::Error::StatusCode(404)) => return Ok(None),
+        r => r.map_err(|e| Error::Net(format!("{url}: {e}")))?,
+    };
     let body = resp.body_mut().read_to_string().map_err(|e| Error::Net(format!("{url}: {e}")))?;
-    serde_json::from_str(&body).map_err(|e| Error::Net(format!("{url}: {e}")))
+    serde_json::from_str(&body).map(Some).map_err(|e| Error::Net(format!("{url}: {e}")))
 }
 
 pub fn get_text(url: &str) -> Result<String> {
@@ -59,10 +59,9 @@ pub fn file_sha256(path: &Path) -> Result<String> {
     Ok(crate::image::hex(&h.finalize()))
 }
 
-/// Downloads `url` into the cache as `name` unless a copy with `sha256` is already there.
-pub fn fetch(url: &str, name: &str, sha256: &str, rep: &Reporter) -> Result<PathBuf> {
-    let dir = dir();
-    fs::create_dir_all(&dir)?;
+/// Downloads `url` into `dir` as `name` unless a copy with `sha256` is already there.
+pub fn fetch(dir: &Path, url: &str, name: &str, sha256: &str, rep: &Reporter) -> Result<PathBuf> {
+    fs::create_dir_all(dir)?;
     let dest = dir.join(name);
     if dest.is_file() && file_sha256(&dest)? == sha256 {
         rep.log(format!("using cached {}", dest.display()));

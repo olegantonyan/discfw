@@ -43,7 +43,7 @@ discfw-flasher udev --install     Linux: allow USB access without root
 discfw-flasher gui IMAGE          open the window with an image already chosen
 ```
 
-`IMAGE` is a discfw image (`*.squashfs`). It is `discfw-DATE-COMMIT.squashfs` from the nightly release, or `output/images/rootfs.squashfs` from your own build. If you use `--latest` instead of `IMAGE`, the flasher downloads the newest image from GitHub. In the window, the option **Download the newest image from GitHub** does the same. To skip the question before a write, add `--yes`.
+`IMAGE` is a discfw image (`*.squashfs`). It is `discfw-DATE-COMMIT.squashfs` from the nightly release, or `output/images/rootfs.squashfs` from your own build. If you use `--latest` instead of `IMAGE`, the flasher downloads the newest stable image from GitHub. `--nightly` downloads the newest nightly image. In the window, select **Download the newest image from GitHub**, select **Stable** or **Nightly**, and click **Download**. To skip the question before a write, add `--yes`.
 
 ## How a full write works
 
