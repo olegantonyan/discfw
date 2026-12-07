@@ -142,6 +142,26 @@ The workflow also runs on each pull request, with an image from the commit of th
 
 `.github/workflows/flasher-packages.yml` builds the Linux packages of the flasher with [omnipackage](https://omnipackage.org) (`flasher-app/.omnipackage/`). It builds them for each configured distribution, for x86_64 and aarch64. It publishes them to the [nightly package repository](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html). It runs on each push to `master` that changes `flasher-app/` (not only `*.md` files), or manually. Its `.env` file (signing key, storage credentials) comes from the `OMNIPACKAGE_DOTENV` secret.
 
+### Releases
+
+To make a release, set the date of its section in `CHANGELOG.md`. Then publish a release on GitHub: Releases → Draft a new release. Make a new tag on `master`. The tag is the version, for example `1.0.0`. Copy the section from `CHANGELOG.md` into the release notes.
+
+When you publish the release, both workflows start:
+
+- `build.yml` builds the image with the version, and the flasher app for macOS and Windows from the same commit. It adds these files and `sha256sums.txt` to the release. This takes approximately 40 minutes. Until then, the flasher app ignores the release, because it has no image.
+- `flasher-packages.yml` publishes the Linux packages of the flasher app to the [stable package repository](https://repositories.omnipackage.org/discfw-flasher/stable/install.html).
+
+The firmware version comes from the tag through `DISCFW_VERSION`. A build without this variable is a nightly build:
+
+| | Release `1.0.0` | Nightly build |
+|---|---|---|
+| `/etc/discfw-release`, line 1 | `discfw 2026-12-10T12:00:00Z abc1234 1.0.0` | `discfw 2026-12-06T16:00:02Z 0bfd510` |
+| Settings → About → Version | `1.0.0 · abc1234` | `2026-12-06 16:00 UTC · 0bfd510` |
+| `/etc/os-release` `VERSION`, mDNS TXT `version` | `1.0.0` | The build time |
+| Image file | `discfw-1.0.0.squashfs` | `discfw-20261206-0bfd510.squashfs` |
+
+The flasher app has a different version: `version` in `flasher-app/Cargo.toml`. The tag does not change it.
+
 ## Flash with scripts
 
 The scripts are an alternative to the flasher app. Before you use them, do the build above. They use the mask-ROM USB mode of the SoC and the flasher of the [diskOS](https://github.com/b0hemia/diskOS) project. `scripts/disc-flash` downloads a fixed diskOS version into `dl/` and sets it up. You do not have to install diskOS.

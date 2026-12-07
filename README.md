@@ -1,7 +1,4 @@
-Open firmware for the FiiO Snowsky Disc
-
-> [!WARNING]
-> discfw is in early development. You can always go back to FiiO's stock firmware over USB (see [Back to stock](#back-to-stock)). This project is not made, supported, endorsed or even tolerated by FiiO.
+# Open firmware for the FiiO Snowsky Disc
 
 discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. [Buildroot](https://buildroot.org/) builds it from the source code. Its focus is on the fundamentals: performance, bug fixes and functions. discfw is all of the user space. It runs on FiiO's boot loader and Linux 4.4 kernel. A later goal is to replace these 2 parts too.
 

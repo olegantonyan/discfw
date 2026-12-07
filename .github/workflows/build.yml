@@ -6,7 +6,12 @@ on:
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**"]
+  release:
+    types: [published]
   workflow_dispatch:
+
+env:
+  DISCFW_VERSION: ${{ github.event.release.tag_name }}
 
 concurrency:
   group: build-${{ github.ref }}
@@ -45,6 +50,9 @@ jobs:
           mkdir -p "$app/MacOS" "$app/Resources"
           lipo -create -output "$app/MacOS/discfw-flasher" target/aarch64-apple-darwin/release/discfw-flasher target/x86_64-apple-darwin/release/discfw-flasher
           cp packaging/Info.plist "$app/Info.plist"
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          plutil -replace CFBundleShortVersionString -string "$v" "$app/Info.plist"
+          plutil -replace CFBundleVersion -string "$v" "$app/Info.plist"
           cp packaging/icon.icns "$app/Resources/icon.icns"
           cd target/dist && ditto -c -k --keepParent discfw-flasher.app discfw-flasher-macos.zip
       - uses: actions/upload-artifact@v7
@@ -99,7 +107,7 @@ jobs:
           [ "$commit" = "${SHA::7}" ] || { echo "image commit '$commit', expected ${SHA::7}"; exit 1; }
           day=${stamp%%T*}
           mkdir -p dist
-          cp output/images/rootfs.squashfs "dist/discfw-${day//-/}-$commit.squashfs"
+          cp output/images/rootfs.squashfs "dist/discfw-${DISCFW_VERSION:-${day//-/}-$commit}.squashfs"
           ls -l dist
           df -h /
       - uses: actions/upload-artifact@v7
@@ -127,6 +135,15 @@ jobs:
         run: |
           chmod +x flasher/discfw-flasher
           flasher/discfw-flasher check dist/discfw-*.squashfs
+      - name: upload to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum -- * > sha256sums.txt
+          gh release upload --clobber "$DISCFW_VERSION" *
       - name: publish the nightly release
         if: github.ref == 'refs/heads/master'
         env:

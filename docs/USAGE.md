@@ -96,7 +96,7 @@ discfw cfg KEY            # read the file directly, without the daemon
 
 Settings → About shows:
 
-- The build time and the git commit. `/etc/discfw-release` and `/etc/os-release` also have them.
+- The version and the git commit. A nightly build shows its build time in place of the version. `/etc/discfw-release` and `/etc/os-release` also have them.
 - The source link. Tap it to show a QR code.
 - The license.
 - The kernel, the host name, the IP address, the Wi-Fi MAC address and the Bluetooth address.
@@ -171,7 +171,7 @@ The player reads lyrics only from the microSD card. It does not use the internet
   - When you connect, a keyboard opens for the password.
   - The player does not keep the password. It keeps only the WPA key that it calculates from the password.
 - The status page shows the IP address and the host name `snowsky-disk-XXXX`. XXXX is the last 4 hex digits of the Wi-Fi MAC address.
-- mDNS announces `snowsky-disk-XXXX.local` with the SSH, SFTP and MPD services. It also announces `_discfw._tcp` with the TXT records `model` and `version`. `version` is the build time.
+- mDNS announces `snowsky-disk-XXXX.local` with the SSH, SFTP and MPD services. It also announces `_discfw._tcp` with the TXT records `model` and `version`. `version` is the release version, or the build time of a nightly build.
 - `avahi-browse -rt _discfw._tcp` lists all players on the network.
 - NTP sets the clock after each DHCP lease. `time.ntp` controls this. It is on by default.
 - From the PC over USB:

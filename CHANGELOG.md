@@ -1,0 +1,17 @@
+## [1.0.0] - 
+
+First stable release.
+
+### Added
+
+- Music playback with MPD: gapless, ReplayGain, 5 play orders, resume after power-on
+- Folders, library (search, artists, albums, songs, genres, composers, years, recently added, hi-res), playlists and a queue
+- Touch UI: lock screen, quick controls, 4 cover styles, 9 accent colors, button settings
+- Equalizer: AutoEQ presets, 10-band graphic and parametric, a preset for each output, jack and set of headphones
+- Outputs: 3.5 mm and 4.4 mm jacks, S/PDIF, external USB DAC with its own volume, EQ preset and buttons
+- Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD, LDAC, absolute volume
+- Modes: USB storage, USB DAC, Bluetooth receiver, AirPlay 2 receiver, RTP receiver
+- CUE sheets, lyrics from the microSD card
+- Wi-Fi with SSH, SFTP, MPD over the network and mDNS
+- Battery: power profiles, charge limit, low-battery and idle power-off, sleep timer
+- `discfw-flasher` for Linux, macOS and Windows: install, update, back to stock

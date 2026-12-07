@@ -50,6 +50,26 @@ repositories:
       <<: *r2
       path_in_bucket: "discfw-flasher/nightly-aarch64"
 
+  - name: "Linux packages - stable"
+    provider: s3
+    gpg_private_key_base64: "${GPG_PRIVATE_KEY_BASE64}"
+    <<: *common
+    description: "Releases"
+    retain_packages: 3
+    s3:
+      <<: *r2
+      path_in_bucket: "discfw-flasher/stable"
+
+  - name: "Linux packages AARCH64 - stable"
+    provider: s3
+    gpg_private_key_base64: "${GPG_PRIVATE_KEY_BASE64}"
+    <<: *common
+    description: "Releases (aarch64)"
+    retain_packages: 3
+    s3:
+      <<: *r2
+      path_in_bucket: "discfw-flasher/stable-aarch64"
+
 rpm: &rpm
   <<: *common
   runtime_dependencies: ["libvulkan.so.1()(64bit)", hicolor-icon-theme]

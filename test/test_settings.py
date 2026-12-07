@@ -417,6 +417,18 @@ def test_about_page_rows(stack, ui):
     assert rows.texts()[-1] == "Not affiliated with FiiO"
 
 
+@pytest.mark.parametrize("line, shown", [
+    ("discfw 2026-12-10T12:00:00Z abc1234 1.0.0", "1.0.0 · abc1234"),
+    ("discfw 2026-12-06T16:00:02Z 0bfd510", "2026-12-06 16:00 UTC · 0bfd510"),
+])
+def test_about_version_row(make_stack, tmp_path, line, shown):
+    release = tmp_path / "discfw-release"
+    release.write_text(f"{line}\nbuildroot 2026.02.3\n")
+    ui = make_stack(env={"DISCUI_RELEASE": str(release)}).ui
+    ui.page("about")
+    assert row(ui, "Version").sub == shown
+
+
 def test_about_source_code_qr_opens_and_closes(ui):
     ui.page("about")
     repo = row(ui, "Source code").sub

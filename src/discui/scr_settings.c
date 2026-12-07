@@ -278,19 +278,22 @@ static void system_rows(struct spage *p)
 
 static void version_text(char *out, size_t len)
 {
-	char line[128] = "", iso[40] = "", commit[40] = "";
-	FILE *f = fopen("/etc/discfw-release", "r");
+	char line[128] = "", iso[40] = "", commit[40] = "", rel[40] = "";
+	const char *path = getenv("DISCUI_RELEASE") ? getenv("DISCUI_RELEASE") : "/etc/discfw-release";
+	FILE *f = fopen(path, "r");
 
 	if (f) {
 		if (fgets(line, sizeof(line), f))
 			line[strcspn(line, "\n")] = 0;
 		fclose(f);
 	}
-	if (sscanf(line, "discfw %39s %39s", iso, commit) < 1) {
+	if (sscanf(line, "discfw %39s %39s %39s", iso, commit, rel) < 1) {
 		snprintf(out, len, "%s", line[0] ? line : "unknown");
 		return;
 	}
-	if (strlen(iso) >= 16 && iso[10] == 'T')
+	if (rel[0])
+		snprintf(out, len, "%s · %s", rel, commit);
+	else if (strlen(iso) >= 16 && iso[10] == 'T')
 		snprintf(out, len, "%.10s %.5s UTC%s%s", iso, iso + 11, commit[0] ? " · " : "", commit);
 	else
 		snprintf(out, len, "%s%s%s", iso, commit[0] ? " · " : "", commit);

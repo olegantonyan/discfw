@@ -4,7 +4,12 @@ on:
   push:
     branches: [master]
     paths: ["flasher-app/**", "flasher-app/.omnipackage/**", "!flasher-app/**.md", ".github/workflows/flasher-packages.yml"]
+  release:
+    types: [published]
   workflow_dispatch:
+
+env:
+  CHANNEL: ${{ github.event_name == 'release' && 'stable' || 'nightly' }}
 
 jobs:
   distros:
@@ -41,4 +46,4 @@ jobs:
       - uses: omnipackage/omnipackage-rs@stable
       - uses: actions/checkout@v7
       - run: echo "${{ secrets.OMNIPACKAGE_DOTENV }}" > .env
-      - run: omnipackage release . --build-dir "$RUNNER_TEMP" --repository "${{ matrix.arch == 'aarch64' && 'Linux packages AARCH64 - nightly' || 'Linux packages - nightly' }}" --distros "${{ matrix.distro }}" --version-extractor nightly
+      - run: omnipackage release . --build-dir "$RUNNER_TEMP" --repository "Linux packages${{ matrix.arch == 'aarch64' && ' AARCH64' || '' }} - $CHANNEL" --distros "${{ matrix.distro }}" --version-extractor "$CHANNEL"
