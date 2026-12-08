@@ -1,6 +1,13 @@
-# Open firmware for the FiiO Snowsky Disc
+# discfw
 
-discfw replaces the software of the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player. [Buildroot](https://buildroot.org/) builds it from the source code. Its focus is on the fundamentals: performance, bug fixes and functions. discfw is all of the user space. It runs on FiiO's boot loader and Linux 4.4 kernel. A later goal is to replace these 2 parts too.
+[![Build status](https://img.shields.io/github/actions/workflow/status/olegantonyan/discfw/build.yml?branch=master&label=build)](https://github.com/olegantonyan/discfw/actions/workflows/build.yml?query=branch%3Amaster)
+[![Test status](https://img.shields.io/github/actions/workflow/status/olegantonyan/discfw/test.yml?branch=master&label=tests)](https://github.com/olegantonyan/discfw/actions/workflows/test.yml?query=branch%3Amaster)
+[![Latest release](https://img.shields.io/github/v/release/olegantonyan/discfw)](https://github.com/olegantonyan/discfw/releases/latest)
+[![License](https://img.shields.io/github/license/olegantonyan/discfw)](LICENSE)
+
+Open-source firmware for the [FiiO Snowsky Disc](https://www.fiio.com/disc) music player, with better performance and a longer battery life.
+
+discfw replaces all of the user space on the player. It runs on the stock boot loader and the stock Linux 4.4 kernel from FiiO, and it does not change them. [Buildroot](https://buildroot.org/) builds discfw from the source code.
 
 Primary features:
 
@@ -48,7 +55,7 @@ Primary features:
 You must have:
 
 - **A player with the stock firmware V2.57.** If the player has an older version, first update it with the usual FiiO update.
-- A PC with Linux, macOS or Windows.
+- A PC with Linux (x86_64 or aarch64), macOS 12 or later (Apple silicon or Intel), or Windows 10 or later (x86_64).
 - A USB-C data cable.
 
 Procedure:
@@ -68,7 +75,13 @@ Procedure:
 7. When the write is complete, disconnect the cable.
 8. To power on the player, hold **Power** for approximately 6 seconds.
 
-You can also use a terminal: `discfw-flasher install discfw-VERSION.squashfs`.
+You can also use a terminal. This command downloads the newest stable image and writes it to the player:
+
+```sh
+discfw-flasher install --latest
+```
+
+The command waits for the player in mask-ROM mode. Do steps 5–8. To write an image file, use `discfw-flasher install discfw-VERSION.squashfs`.
 
 Nightly builds have the newest changes from `master`. Refer to [Nightly builds](docs/DEVELOPMENT.md#nightly-builds).
 
@@ -77,6 +90,14 @@ USB access:
 - Linux: the package installs a udev rule. Without the package, the flasher asks to install the rule. Alternatively, run the flasher as root.
 - macOS: you do not have to install anything.
 - Windows: the flasher asks to install Microsoft's WinUSB driver. For this, you must have administrator rights.
+
+## First use
+
+1. Put music on a microSD card with exFAT or FAT32.
+2. Put the card into the player. The player adds the music to its library automatically.
+3. Swipe down from the top edge to open the quick controls. Swipe right from the left edge to go back.
+
+For the UI, the buttons, the settings, Wi-Fi, Bluetooth and the modes, refer to [docs/USAGE.md](docs/USAGE.md).
 
 ## Update
 
@@ -87,7 +108,13 @@ The player must run discfw in Player mode. You do not have to use mask-ROM mode.
 3. Choose **Update**.
 4. Choose the new image.
 
-You can also use a terminal: `discfw-flasher update discfw-VERSION.squashfs`. The player starts the new image 1 time. Then it writes only the blocks that changed.
+You can also use a terminal. This command downloads the newest stable image and sends it to the player:
+
+```sh
+discfw-flasher update --latest
+```
+
+To use an image file, use `discfw-flasher update discfw-VERSION.squashfs`. The player starts the new image 1 time. Then it writes only the blocks that changed.
 
 ## Back to stock
 
