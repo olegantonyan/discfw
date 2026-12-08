@@ -1,7 +1,7 @@
 # discfw-flasher
 
-[![OmniPackage repositories badge x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/badge.svg)](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html)
-[![OmniPackage repositories badge aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/badge.svg)](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html)
+[![OmniPackage repositories badge x86_64](https://repositories.omnipackage.org/discfw-flasher/stable/badge.svg)](https://repositories.omnipackage.org/discfw-flasher/stable/install.html)
+[![OmniPackage repositories badge aarch64](https://repositories.omnipackage.org/discfw-flasher/stable-aarch64/badge.svg)](https://repositories.omnipackage.org/discfw-flasher/stable-aarch64/install.html)
 
 One program for Linux, macOS and Windows. It installs discfw on the FiiO Snowsky Disc, updates discfw, or puts the
 stock firmware back. To open a window, start it without arguments. To use it in a terminal, give it a command.
@@ -29,7 +29,7 @@ After a full write:
 Each task writes only the system partition (`mtd2`). The flasher never writes the boot loader, the kernels or the
 recovery system. If a write fails, do the write again in mask-ROM mode.
 
-The macOS and Windows binaries and the discfw image `discfw-DATE-COMMIT.squashfs` are in the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly). Each push to `master` builds a new nightly release. For Linux, refer to [packages](#linux-packages).
+The macOS and Windows binaries and the discfw image `discfw-VERSION.squashfs` are in the [latest release](https://github.com/olegantonyan/discfw/releases/latest). For Linux, refer to [packages](#linux-packages). For nightly builds, refer to [DEVELOPMENT.md](../docs/DEVELOPMENT.md#nightly-builds).
 
 ## Commands
 
@@ -43,7 +43,7 @@ discfw-flasher udev --install     Linux: allow USB access without root
 discfw-flasher gui IMAGE          open the window with an image already chosen
 ```
 
-`IMAGE` is a discfw image (`*.squashfs`). It is `discfw-DATE-COMMIT.squashfs` from the nightly release, or `output/images/rootfs.squashfs` from your own build. If you use `--latest` instead of `IMAGE`, the flasher downloads the newest stable image from GitHub. `--nightly` downloads the newest nightly image. In the window, select **Download the newest image from GitHub**, select **Stable** or **Nightly**, and click **Download**. To skip the question before a write, add `--yes`.
+`IMAGE` is a discfw image (`*.squashfs`). It is `discfw-VERSION.squashfs` from a release, `discfw-DATE-COMMIT.squashfs` from the nightly release, or `output/images/rootfs.squashfs` from your own build. If you use `--latest` instead of `IMAGE`, the flasher downloads the newest stable image from GitHub. `--nightly` downloads the newest nightly image. In the window, select **Download the newest image from GitHub**, select **Stable** or **Nightly**, and click **Download**. To skip the question before a write, add `--yes`.
 
 ## How a full write works
 
@@ -74,7 +74,7 @@ mode, because USB DAC mode has no console. On Windows, the player must run a dis
 
 ## Linux packages
 
-Packages for Debian, Ubuntu, Fedora, openSUSE, AlmaLinux, Rocky Linux, Mageia, Arch and Manjaro: [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html). Each push to `master` that changes the flasher builds them. Choose your distribution on that page and do the steps. The package adds the udev rule, a menu entry and the icon.
+Packages for Debian, Ubuntu, Fedora, openSUSE, AlmaLinux, Rocky Linux, Mageia, Arch and Manjaro: [x86_64](https://repositories.omnipackage.org/discfw-flasher/stable/install.html), [aarch64](https://repositories.omnipackage.org/discfw-flasher/stable-aarch64/install.html). Each release updates them. Choose your distribution on that page and do the steps. The package adds the udev rule, a menu entry and the icon.
 
 Linux Mint uses the Ubuntu packages, and LMDE uses the Debian packages. Choose the release that your Mint release uses as its base:
 

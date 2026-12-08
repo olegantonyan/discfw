@@ -162,6 +162,15 @@ Only a build with `DISCFW_RELEASE=1` reads `VERSION`. `build.yml` sets this vari
 
 The flasher app has a different version: `version` in `flasher-app/Cargo.toml`. It does not use `VERSION`.
 
+### Nightly builds
+
+Each push to `master` makes a nightly build. Nightly builds have the newest changes, before a release.
+
+- The image `discfw-DATE-COMMIT.squashfs` and the flasher app for macOS and Windows are in the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly).
+- The Linux packages of the flasher app are in the nightly package repositories for [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html). Use them in place of the stable repositories.
+- To download the newest nightly image in the flasher app, select **Download the newest image from GitHub**, select **Nightly** and click **Download**.
+- In a terminal, use `--nightly` in place of the image file: `discfw-flasher install --nightly` or `discfw-flasher update --nightly`.
+
 ## Flash with scripts
 
 The scripts are an alternative to the flasher app. Before you use them, do the build above. They use the mask-ROM USB mode of the SoC and the flasher of the [diskOS](https://github.com/b0hemia/diskOS) project. `scripts/disc-flash` downloads a fixed diskOS version into `dl/` and sets it up. You do not have to install diskOS.

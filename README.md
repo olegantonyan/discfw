@@ -54,11 +54,11 @@ You must have:
 Procedure:
 
 1. Get `discfw-flasher`:
-   - Linux: the packages for [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html).
-   - macOS and Windows: the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly).
-2. Get the image `discfw-DATE-COMMIT.squashfs` from the nightly release. Alternatively, the flasher can download the latest image.
+   - Linux: the packages for [x86_64](https://repositories.omnipackage.org/discfw-flasher/stable/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/stable-aarch64/install.html).
+   - macOS and Windows: the [latest release](https://github.com/olegantonyan/discfw/releases/latest).
+2. Get the image `discfw-VERSION.squashfs` from the latest release. Alternatively, the flasher can download the latest image.
 3. Start `discfw-flasher`.
-4. Choose **Install**. Select **Use an image file (*.squashfs)** and choose the image, or select **Download the newest image from GitHub**, select **Stable** or **Nightly**, and click **Download**.
+4. Choose **Install**. Select **Use an image file (*.squashfs)** and choose the image, or select **Download the newest image from GitHub**, select **Stable** and click **Download**.
 5. Put the player into **mask-ROM mode**:
    1. Turn off the player.
    2. Hold **Volume Down**.
@@ -68,7 +68,9 @@ Procedure:
 7. When the write is complete, disconnect the cable.
 8. To power on the player, hold **Power** for approximately 6 seconds.
 
-You can also use a terminal: `discfw-flasher install discfw-DATE-COMMIT.squashfs`.
+You can also use a terminal: `discfw-flasher install discfw-VERSION.squashfs`.
+
+Nightly builds have the newest changes from `master`. Refer to [Nightly builds](docs/DEVELOPMENT.md#nightly-builds).
 
 USB access:
 
@@ -85,7 +87,7 @@ The player must run discfw in Player mode. You do not have to use mask-ROM mode.
 3. Choose **Update**.
 4. Choose the new image.
 
-You can also use a terminal: `discfw-flasher update discfw-DATE-COMMIT.squashfs`. The player starts the new image 1 time. Then it writes only the blocks that changed.
+You can also use a terminal: `discfw-flasher update discfw-VERSION.squashfs`. The player starts the new image 1 time. Then it writes only the blocks that changed.
 
 ## Back to stock
 
@@ -203,7 +205,7 @@ The 2 projects keep FiiO's kernel and write only `mtd2`. Thus, you go back to th
 - [docs/USAGE.md](docs/USAGE.md): the UI, buttons, settings, Wi-Fi, Bluetooth, SSH, MPD, USB modes, battery and commands.
 - [docs/HARDWARE.md](docs/HARDWARE.md): the chips, buses, pins, NAND, boot chain and mask-ROM mode.
 - [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md): how discfw uses the stock kernel, the kernel bugs and their workarounds, and the blob list.
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): the build, the write with scripts, the source layout, the flash partitions and the design. Also: tests without a write to the NAND, the PC build, tests on the player, and the roadmap.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): the build, the write with scripts, the source layout, the flash partitions and the design. Also: nightly builds, tests without a write to the NAND, the PC build, tests on the player, and the roadmap.
 - [docs/BATTERY.md](docs/BATTERY.md): the battery current of the stock firmware and of discfw, and why the stock firmware uses more current.
 - [docs/MAINLINE.md](docs/MAINLINE.md): the parked Linux 7.4 port on the branch `kernel-74`.
 - [flasher-app/README.md](flasher-app/README.md): `discfw-flasher`, the flasher app for the PC, and its mask-ROM writer.
