@@ -87,13 +87,13 @@ Linux Mint uses the Ubuntu packages, and LMDE uses the Debian packages. Choose t
 | LMDE 6 | Debian 12 |
 | LMDE 7 | Debian 13 |
 
-### Empty window
+### Window
 
-To show the window, the PC must have a GPU with Vulkan or OpenGL. If the window opens empty, run `RUST_LOG=info discfw-flasher` in a terminal. It shows the GPUs that it found and the GPU that it selected. The command line works without a window (`discfw-flasher --help`).
+The CPU draws the window ([Slint](https://slint.dev)), so the window works with all graphics drivers. The window needs an X11 or a Wayland desktop. At start, the flasher loads libX11, libXcursor, libXi and libxkbcommon-x11 (X11), or libwayland-client and libxkbcommon (Wayland). The command line works without a window (`discfw-flasher --help`).
 
 ## Build
 
-You must have Rust 1.97 or newer.
+You must have Rust 1.95 or newer.
 
 ```
 cargo build --release                         # target/release/discfw-flasher
@@ -107,5 +107,5 @@ scripts/make-icons                            # packaging/icon.svg → icon.png,
 
 ## License
 
-GPL-3.0-or-later. For the payloads, refer to `crates/core/payload/README.md`. The flasher uses the same lock file as
+GPL-3.0-or-later. The window uses Slint under GPL-3.0. For the payloads, refer to `crates/core/payload/README.md`. The flasher uses the same lock file as
 diskOS and `disc-flash`. Thus, only 1 program at a time uses the player.

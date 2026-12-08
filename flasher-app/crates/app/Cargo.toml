@@ -8,25 +8,24 @@ description = "Installs discfw on the FiiO Snowsky Disc, updates it, or restores
 
 [features]
 default = ["gui"]
-gui = ["dep:gpui", "dep:gpui_platform", "dep:image", "dep:log", "dep:rfd"]
+gui = ["dep:slint", "dep:slint-build", "dep:rfd", "dep:arboard", "dep:open", "dep:fontique"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 discfw-flasher-core = { path = "../core" }
-gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.31.0", optional = true }
-image = { version = "0.25", default-features = false, features = ["png"], optional = true }
-log = { version = "0.4", optional = true }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software"], optional = true }
 rfd = { version = "0.18", optional = true }
+arboard = { version = "3", default-features = false, optional = true }
+open = { version = "5", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.31.0", optional = true, features = ["x11", "wayland"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.31.0", optional = true, features = ["font-kit", "runtime_shaders"] }
+fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
-gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.31.0", optional = true }
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+[build-dependencies]
+slint-build = { version = "1.19", optional = true }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1", default-features = false }

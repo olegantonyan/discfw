@@ -5,12 +5,16 @@ members = ["crates/core", "crates/app"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.95"
 license = "GPL-3.0-or-later"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
-lto = "fat"
-codegen-units = 1
 panic = "abort"
 strip = true
 opt-level = 3

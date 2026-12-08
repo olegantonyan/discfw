@@ -7,6 +7,8 @@ fn main() {
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     });
     println!("cargo:rustc-env=DISCFW_FLASHER_COMMIT={}", commit.unwrap_or_else(|| "dev".into()));
+    #[cfg(feature = "gui")]
+    slint_build::compile_with_config("ui/flasher.slint", slint_build::CompilerConfiguration::new().with_style("fluent-dark".into())).expect("ui/flasher.slint");
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=../../packaging/icon.ico");

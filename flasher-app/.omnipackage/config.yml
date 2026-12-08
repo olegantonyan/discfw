@@ -72,70 +72,71 @@ repositories:
 
 rpm: &rpm
   <<: *common
-  runtime_dependencies: ["libvulkan.so.1()(64bit)", hicolor-icon-theme]
-  before_build_script: ".omnipackage/install_rust.sh"
+  build_dependencies: [gcc, rust, cargo]
+  runtime_dependencies: ["libX11.so.6()(64bit)", "libX11-xcb.so.1()(64bit)", "libXcursor.so.1()(64bit)", "libXi.so.6()(64bit)", "libxkbcommon.so.0()(64bit)", "libxkbcommon-x11.so.0()(64bit)", "libwayland-client.so.0()(64bit)", "libfontconfig.so.1()(64bit)", hicolor-icon-theme]
   rpm:
     spec_template: ".omnipackage/specfile.spec.liquid"
 
-fedora: &fedora
+# the distro's Rust is older than Cargo.toml's rust-version
+rpm_rustup: &rpm_rustup
   <<: *rpm
-  build_dependencies: [gcc, gcc-c++, xz, pkgconf-pkg-config, libxkbcommon-x11-devel, libxcb-devel, fontconfig-devel]
-
-# libxkbcommon-x11-devel is in CRB/PowerTools, enabled by the script
-el: &el
-  <<: *rpm
-  build_dependencies: [gcc, gcc-c++, xz, pkgconf-pkg-config, libxkbcommon-devel, libxcb-devel, fontconfig-devel]
-  before_build_script: ".omnipackage/before_build_el.sh"
-
-opensuse: &opensuse
-  <<: *rpm
-  build_dependencies: [gcc, gcc-c++, curl, xz, pkg-config, libxkbcommon-x11-devel, libxcb-devel, fontconfig-devel]
-
-mageia: &mageia
-  <<: *rpm
-  build_dependencies: [gcc, gcc-c++, curl, xz, pkgconf-pkg-config, lib64xkbcommon-devel, lib64xcb-devel, lib64fontconfig-devel]
+  build_dependencies: [gcc, curl, xz]
+  before_build_script: ".omnipackage/install_rust.sh"
 
 deb: &deb
   <<: *common
-  build_dependencies: [build-essential, curl, ca-certificates, xz-utils, pkg-config, libxkbcommon-x11-dev, libxcb1-dev, libfontconfig1-dev]
-  runtime_dependencies: [libvulkan1, hicolor-icon-theme]
-  before_build_script: ".omnipackage/install_rust.sh"
+  build_dependencies: [build-essential, rustc, cargo]
+  runtime_dependencies: [libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libfontconfig1, hicolor-icon-theme]
   deb:
     debian_templates: ".omnipackage/deb"
 
+debian_web: &debian_web
+  <<: *deb
+  build_dependencies: [build-essential, rustc-web, cargo-web]
+
+ubuntu_rust197: &ubuntu_rust197
+  <<: *deb
+  build_dependencies: [build-essential, rustc-1.97, cargo-1.97]
+  RUST_PATH: /usr/lib/rust-1.97/bin
+
+deb_rustup: &deb_rustup
+  <<: *deb
+  build_dependencies: [build-essential, curl, ca-certificates, xz-utils]
+  before_build_script: ".omnipackage/install_rust.sh"
+
 pacman: &pacman
   <<: *common
-  build_dependencies: [rust, pkgconf, libxkbcommon-x11, libxcb, fontconfig]
-  runtime_dependencies: [gcc-libs, glibc, libxkbcommon-x11, libxcb, vulkan-icd-loader, hicolor-icon-theme]
+  build_dependencies: [rust]
+  runtime_dependencies: [gcc-libs, glibc, libx11, libxcursor, libxi, libxkbcommon, libxkbcommon-x11, wayland, fontconfig, hicolor-icon-theme]
   pacman:
     pkgbuild_template: ".omnipackage/PKGBUILD.liquid"
 
 builds:
-  - { distro: "opensuse_15.6", <<: *opensuse }
-  - { distro: "opensuse_16.0", <<: *opensuse }
-  - { distro: "opensuse_16.1", <<: *opensuse }
-  - { distro: "opensuse_tumbleweed", <<: *opensuse }
-  - { distro: "debian_11", <<: *deb }
-  - { distro: "debian_12", <<: *deb }
-  - { distro: "debian_13", <<: *deb }
-  - { distro: "ubuntu_24.04", <<: *deb }
-  - { distro: "ubuntu_25.04", <<: *deb }
-  - { distro: "ubuntu_25.10", <<: *deb }
-  - { distro: "ubuntu_26.04", <<: *deb }
+  - { distro: "opensuse_15.6", <<: *rpm_rustup }
+  - { distro: "opensuse_16.0", <<: *rpm }
+  - { distro: "opensuse_16.1", <<: *rpm }
+  - { distro: "opensuse_tumbleweed", <<: *rpm }
+  - { distro: "debian_11", <<: *deb_rustup }
+  - { distro: "debian_12", <<: *debian_web }
+  - { distro: "debian_13", <<: *debian_web }
+  - { distro: "ubuntu_24.04", <<: *ubuntu_rust197 }
+  - { distro: "ubuntu_25.04", <<: *deb_rustup }
+  - { distro: "ubuntu_25.10", <<: *deb_rustup }
+  - { distro: "ubuntu_26.04", <<: *ubuntu_rust197 }
   - { distro: "ubuntu_26.10", <<: *deb }
-  - { distro: "fedora_41", <<: *fedora }
-  - { distro: "fedora_42", <<: *fedora }
-  - { distro: "fedora_43", <<: *fedora }
-  - { distro: "fedora_44", <<: *fedora }
-  - { distro: "fedora_45", <<: *fedora }
-  - { distro: "almalinux_8", <<: *el }
-  - { distro: "almalinux_9", <<: *el }
-  - { distro: "almalinux_10", <<: *el }
-  - { distro: "rockylinux_8", <<: *el }
-  - { distro: "rockylinux_9", <<: *el }
-  - { distro: "rockylinux_10", <<: *el }
-  - { distro: "mageia_9", <<: *mageia }
-  - { distro: "mageia_10", <<: *mageia }
+  - { distro: "fedora_41", <<: *rpm_rustup, build_dependencies: [gcc, xz] }
+  - { distro: "fedora_42", <<: *rpm }
+  - { distro: "fedora_43", <<: *rpm }
+  - { distro: "fedora_44", <<: *rpm }
+  - { distro: "fedora_45", <<: *rpm }
+  - { distro: "almalinux_8", <<: *rpm }
+  - { distro: "almalinux_9", <<: *rpm }
+  - { distro: "almalinux_10", <<: *rpm }
+  - { distro: "rockylinux_8", <<: *rpm }
+  - { distro: "rockylinux_9", <<: *rpm }
+  - { distro: "rockylinux_10", <<: *rpm }
+  - { distro: "mageia_9", <<: *rpm_rustup }
+  - { distro: "mageia_10", <<: *rpm }
   - { distro: "arch", <<: *pacman }
   - { distro: "manjaro", <<: *pacman }
 

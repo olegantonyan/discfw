@@ -2,6 +2,7 @@
 
 DEST := $(CURDIR)/debian/{{ package_name }}
 export GITHUB_SHA := {{ COMMIT }}
+{% if RUST_PATH %}export PATH := {{ RUST_PATH }}:$(PATH){% endif %}
 
 %:
 	dh $@
