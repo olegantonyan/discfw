@@ -156,6 +156,17 @@ static void parse_rtp(const char *line)
 	app.sys.rtp.bits = kv_get_int(line, "rtpbits", 0);
 }
 
+static void parse_ota(const char *line)
+{
+	kv_get(line, "ota", app.sys.ota.state, sizeof(app.sys.ota.state));
+	kv_get(line, "otalabel", app.sys.ota.label, sizeof(app.sys.ota.label));
+	kv_get(line, "otaerr", app.sys.ota.err, sizeof(app.sys.ota.err));
+	app.sys.ota.size = kv_get_int(line, "otasize", 0);
+	app.sys.ota.pct = kv_get_int(line, "otapct", 0);
+	app.sys.ota.need = kv_get_int(line, "otaneed", 0);
+	ota_overlay_update();
+}
+
 static void parse_power(const char *line)
 {
 	app.sys.powered = kv_get_int(line, "powered", 0);
@@ -196,7 +207,11 @@ static void on_line(struct lconn *c, char *line, void *arg)
 		parse_ap(line);
 		parse_rtp(line);
 		app.sys.sleep_left = kv_get_int(line, "sleep", 0);
+		parse_ota(line);
 		parse_power(line);
+	} else if (!strcmp(tag, "!ota")) {
+		parse_ota(line);
+		app_notify(EV_SYS);
 	} else if (!strcmp(tag, "!screen")) {
 		parse_screen(line, "state");
 	} else if (!strcmp(tag, "!vol")) {

@@ -50,6 +50,8 @@ const struct set_def set_defs[] = {
 	B("time.24h", "1", "time", "24-hour clock"),
 	B("time.ntp", "1", "time", "Sync over Wi-Fi (NTP)"),
 
+	E("ota.channel", "stable", "stable=Stable|nightly=Nightly", "update", "Channel"),
+
 	E("play.order", "seq", "seq=Sequential|random=Shuffle|noloop=Sequential, no loop|single=Repeat one|once=Single track",
 	  "playback", "Play order"),
 	E("play.resume", "position", "off=Off|song=Song|position=Position", "playback", "Resume after power-on"),

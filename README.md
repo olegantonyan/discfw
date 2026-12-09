@@ -167,7 +167,7 @@ The flasher downloads FiiO's V2.57 update file (105 MB, from `fiio-firmware.fiio
 | Phone app | FiiO Control | any [MPD client](https://musicpd.org/clients) |
 | SSH, SFTP | no | yes |
 | Date and time | manual, NTP, time zone from the IP address | manual, NTP, time zone list |
-| Firmware update | online or from the microSD card | over USB (flasher app) |
+| Firmware update | online or from the microSD card | over Wi-Fi from GitHub (stable or nightly), or over USB (flasher app) |
 | Reset | factory reset | reset all settings |
 | Root shell, own scripts | no | yes |
 

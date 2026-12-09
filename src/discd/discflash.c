@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -17,6 +18,7 @@
 #define BLOCK 131072
 #define PAGE 2048
 #define TRIES 3
+#define LOCK "/run/discflash.lock"
 #define INCOMPLETE "the NAND rootfs is incomplete; write it again before rebooting (disc-update, or disc-flash rootfs)"
 
 static unsigned char src[BLOCK], got[BLOCK];
@@ -107,6 +109,21 @@ static int program(int mtd, off_t off)
 	return -1;
 }
 
+static int lock_fd(void)
+{
+	int fd = open(LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+
+	if (fd < 0)
+		die("%s: %s", LOCK, strerror(errno));
+	return fd;
+}
+
+static void lock_or_die(int how)
+{
+	if (flock(lock_fd(), how | LOCK_NB))
+		die("another update is writing the NAND");
+}
+
 static int list_bad(void)
 {
 	char mtd_path[64];
@@ -151,10 +168,13 @@ int main(int argc, char **argv)
 
 	if (argc == 2 && !strcmp(argv[1], "-b"))
 		return list_bad();
+	if (argc == 2 && !strcmp(argv[1], "-w"))
+		return flock(lock_fd(), LOCK_SH) ? 1 : 0;
 	if (argc != 2 + dry) {
-		fprintf(stderr, "usage: discflash [-n] SQUASHFS | discflash -b\n");
+		fprintf(stderr, "usage: discflash [-n] SQUASHFS | discflash -b | discflash -w (wait for a running write)\n");
 		return 2;
 	}
+	lock_or_die(dry ? LOCK_SH : LOCK_EX);
 	num = find_mtd("rootfs");
 	if (num < 0)
 		die("no rootfs partition in /proc/mtd");

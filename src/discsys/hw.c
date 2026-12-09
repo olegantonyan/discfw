@@ -77,6 +77,11 @@ static void bat_event(const char *fields)
 	ev_kv(&b);
 }
 
+void hw_fake_bat(const char *fields)
+{
+	bat_event(fields);
+}
+
 static void on_jack(bool plugged)
 {
 	struct mpd_connection *c;

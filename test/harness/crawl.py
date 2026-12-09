@@ -10,7 +10,7 @@ from .ui import SIGNATURE, UIError
 
 DENY = ["Power off", "Reboot", "Restart", "Back to player", "USB storage", "USB DAC", "Bluetooth receiver",
         "AirPlay receiver", "RTP receiver", "Reset all settings", "Reset library database", "Rescan all files", "Forget", "Delete",
-        "Clear queue", "Remove", "Font size", "Accent color"]
+        "Clear queue", "Remove", "Font size", "Accent color", "Check for updates", "Install", "Downloading"]
 PIN_KEYS = ("power.battery", "lock.enabled", "play.sleep_action", "play.through_folders", "ui.start_screen")
 PIN_POWER = re.compile(r"power\.[a-z]+\.(dim_s|off_s|idle_off_min)$")
 SYMBOLS = re.compile("[-]")

@@ -78,6 +78,11 @@ struct sysstate {
 		char state[16], name[64], peer[64], ssid[64], ip[20], out[8];
 		int rate, bits;
 	} rtp;
+	struct {
+		char state[16], label[96], err[16];
+		long size;
+		int pct, need;
+	} ota;
 	int sleep_left;
 	bool powered;
 	char profile[16];

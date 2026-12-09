@@ -182,7 +182,7 @@ class Proc:
 
 class Stack:
     def __init__(self, music, db, artifacts, settings=None, mode=None, wifi=False, discsys=True, discui=True,
-                 env=None, files=None, copy_music=False):
+                 env=None, files=None, copy_music=False, ota=True):
         self.music = music
         self.db = db
         self.artifacts = artifacts
@@ -193,6 +193,7 @@ class Stack:
         self.want_discui = discui
         self.extra_env = env or {}
         self.files = files or {}
+        self.ota = ota
         self.root = tempfile.mkdtemp(prefix="dt.", dir="/tmp")
         if copy_music:
             shutil.copytree(music, os.path.join(self.root, "music"))
@@ -211,7 +212,8 @@ class Stack:
 
     def env(self):
         return proc_env({"DISC_RUN_DIR": self.run, "DISC_DATA_DIR": self.data, "DISC_SHARE_DIR": self.share,
-                         "DISC_MUSIC_ROOT": self.music, "DISCUI_ROTATE": "0", **self.extra_env})
+                         "DISC_MUSIC_ROOT": self.music, "DISCUI_ROTATE": "0",
+                         "DISC_LIBEXEC_DIR": os.path.join(TOP, "src", "ota"), **self.extra_env})
 
     def path(self, *parts):
         return os.path.join(self.root, *parts)
@@ -226,6 +228,9 @@ class Stack:
         shutil.copy(os.path.join(TOP, "board", "disc", "rootfs-overlay", "usr", "share", "discfw", "blobs.tsv"), self.share)
         with open(f"{self.share}/packages.tsv", "w") as f:
             f.write(PACKAGES_TSV)
+        if self.ota:
+            with open(f"{self.share}/ota.conf", "w") as f:
+                f.write("url=https://127.0.0.1:9/releases\n")
         if self.wifi:
             os.makedirs(f"{self.data}/wifi", exist_ok=True)
             with open(f"{self.data}/wifi/wpa_supplicant.conf", "w") as f:

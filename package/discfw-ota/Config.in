@@ -1,0 +1,10 @@
+config BR2_PACKAGE_DISCFW_OTA
+	bool "discfw-ota"
+	select BR2_PACKAGE_OPENSSL
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_LIBCURL_CURL
+	select BR2_PACKAGE_LIBCURL_FORCE_TLS
+	select BR2_PACKAGE_CA_CERTIFICATES
+	help
+	  Updates over Wi-Fi from the releases of BR2_DISCFW_REPO
+	  (Settings → About → Version).

@@ -5,20 +5,31 @@
 B=/usr/data/discfw/boot
 
 nand() {
+	[ -n "$why" ] && echo "linuxrc: booting the NAND image: $why failed" > /dev/kmsg
+	[ -n "$armed" ] && /usr/sbin/discreset --disarm
 	umount /opt /usr/data /proc 2> /dev/null
 	exec /sbin/init "$@"
 }
 
+why=proc
 mount -t proc proc /proc || nand "$@"
+why=ubiattach
 n=$(sed -n 's/^mtd\([0-9]*\):.*"userdata"$/\1/p' /proc/mtd)
 [ -n "$n" ] && ubiattach -m "$n" -d 1 /dev/ubi_ctrl > /dev/null 2>&1 || nand "$@"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/ubi1_0 ] && break; sleep 0.1; done
+why="userdata mount"
 mount -t ubifs -o sync /dev/ubi1_0 /usr/data 2> /dev/null || nand "$@"
-[ -e $B/try ] && [ "$(dd if=$B/rootfs.sqfs bs=4 count=1 2> /dev/null)" = hsqs ] || nand "$@"
+why=
+[ -e $B/try ] || nand "$@"
+why="trial image check"
+[ "$(dd if=$B/rootfs.sqfs bs=4 count=1 2> /dev/null)" = hsqs ] || nand "$@"
 rm -f $B/try
 sync
+why="trial image mount"
 mount -t squashfs -o loop,ro $B/rootfs.sqfs /opt || nand "$@"
 [ -x /opt/sbin/init ] && [ -x /opt/usr/sbin/chroot ] && [ -d /opt/oldroot ] && [ -d /opt/usr/data ] || nand "$@"
+[ -e $B/ota ] && /usr/sbin/discreset --arm 300 && armed=1
+why="mount move"
 mount --move /dev /opt/dev || nand "$@"
 mount --move /usr/data /opt/usr/data || { mount --move /opt/dev /dev; nand "$@"; }
 umount /proc
@@ -26,6 +37,7 @@ cd /opt
 if pivot_root . oldroot; then
 	exec /usr/sbin/chroot . /sbin/init "$@" < /dev/console > /dev/console 2>&1
 fi
+why=pivot_root
 cd /
 mount --move /opt/usr/data /usr/data
 mount --move /opt/dev /dev

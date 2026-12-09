@@ -16,6 +16,7 @@ static void usage(void)
 	      "              jack (active headphone jack; with --fake-hw also jack plug|unplug 35|44)\n"
 	      "              airplay [status] (with --fake-hw also airplay fake start|stop|remote|meta)\n"
 	      "              rtp [status|stats|hold|resume] (with --fake-hw also rtp fake start [PEER] [RATE]|stop)\n"
+	      "              ota [status|check|install|cancel|result] (update over Wi-Fi; with --fake-hw also bat fake FIELDS)\n"
 	      "       discfw ui state | dump [top|all] [-v] | tap X Y | hold X Y [MS] | swipe X1 Y1 X2 Y2 [MS] | back | home |\n"
 	      "              goto SCREEN | folder PATH | page ID | shot PATH | idle [MS] | rows [FROM [N]] | row N [tap|hold [MS]] |\n"
 	      "              find|tapt|holdt TEXT [NTH] | targets | at X Y | type TEXT\n"

@@ -3,10 +3,14 @@
 ### Added
 
 - Option to lock the buttons (`lock.buttons`, off by default). When the screen is locked, the Play button and the volume buttons do not operate. The Power button continues to operate.
+- Firmware update over Wi-Fi: Settings → About → Version. Select the Stable or Nightly channel, then check for updates. The player downloads the new version, restarts, writes it and restarts again. If the new version does not start, the player goes back to the old one.
 
 ### Fixed
 
 ### Misc
+
+- Forks: the build option `BR2_DISCFW_REPO` sets the GitHub repository for the About page, the update check and the flasher app. Updates over Wi-Fi can be turned off at build time (`BR2_PACKAGE_DISCFW_OTA`).
+- `discreset`, `reboot` and `poweroff` wait while a firmware write is in progress.
 
 ## [1.0.0] - 8.12.2026
 

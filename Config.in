@@ -1,4 +1,11 @@
 menu "Snowsky Disc"
+config BR2_DISCFW_REPO
+	string "GitHub repository (owner/name)"
+	default "olegantonyan/discfw"
+	help
+	  Shown in About and os-release; over-the-air updates
+	  come from its releases.
+
 source "$BR2_EXTERNAL_DISC_PATH/package/lvgl/Config.in"
 source "$BR2_EXTERNAL_DISC_PATH/package/font-droid-fallback/Config.in"
 source "$BR2_EXTERNAL_DISC_PATH/package/libldac/Config.in"
@@ -7,4 +14,5 @@ source "$BR2_EXTERNAL_DISC_PATH/package/discd/Config.in"
 source "$BR2_EXTERNAL_DISC_PATH/package/discsys/Config.in"
 source "$BR2_EXTERNAL_DISC_PATH/package/discrtp/Config.in"
 source "$BR2_EXTERNAL_DISC_PATH/package/discui/Config.in"
+source "$BR2_EXTERNAL_DISC_PATH/package/discfw-ota/Config.in"
 endmenu

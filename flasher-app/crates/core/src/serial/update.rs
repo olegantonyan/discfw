@@ -97,7 +97,14 @@ pub fn update(img: &Image, explicit_port: Option<&str>, rep: &Reporter) -> Resul
         rep.log("the player already runs this image as a trial boot");
     } else {
         rep.check()?;
-        c.ok(&format!("rm -f {B}/try {B}/rootfs.sqfs {B}/rootfs.sqfs.new"), SHORT)?;
+        let state = c.ok(
+            &format!("if command -v flock > /dev/null && ! {{ flock -n {B}/.lock true && flock -n -s /run/discflash.lock true; }}; then echo busy; else echo free; fi"),
+            SHORT,
+        )?;
+        if state.trim() != "free" {
+            return Err(Error::Serial("the player is downloading or writing an update; try again when it ends".into()));
+        }
+        c.ok(&format!("rm -f {B}/try {B}/rootfs.sqfs {B}/rootfs.sqfs.new {B}/ota {B}/ota.part {B}/ota.new"), SHORT)?;
         let need = data.len() as u64 / 1024 + 2048;
         let free = free_kib(&mut c)?;
         if free < need {
@@ -132,6 +139,6 @@ pub fn update(img: &Image, explicit_port: Option<&str>, rep: &Reporter) -> Resul
     if rc != 0 {
         return Err(Error::Device { msg: format!("discflash failed: {}", out.lines().last().unwrap_or("")), written: true });
     }
-    c.ok(&format!("rm -f {B}/try {B}/rootfs.sqfs {B}/rootfs.sqfs.new"), SHORT)?;
+    c.ok(&format!("rm -f {B}/try {B}/rootfs.sqfs {B}/rootfs.sqfs.new {B}/ota"), SHORT)?;
     Ok(out.lines().find(|l| l.starts_with("rootfs:")).unwrap_or("").to_string())
 }

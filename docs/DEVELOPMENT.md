@@ -91,6 +91,11 @@ Details:
 - `board/disc/check-abi.sh` makes the build fail if an ELF file is not NaN2008 + FP64. `post-build.sh` makes the build fail if the image contains a `.ko` file or a radio firmware file.
 - `board/disc/post-image.sh` pads `rootfs.squashfs` to the fixed 96 MiB of the writer (`disc-rootfs-96M.bin`). It also writes `sha256sums.txt`.
 
+### Forks
+
+- Set your GitHub repository (`owner/name`) in `BR2_DISCFW_REPO` in `configs/disc_defconfig`. The About page, its QR code, `/etc/os-release` `HOME_URL` and the update check use it. On GitHub, `build.yml` builds the flasher app with the repository that runs the workflow.
+- To remove the update over Wi-Fi, delete the line `BR2_PACKAGE_DISCFW_OTA=y` from `configs/disc_defconfig`. The image then has no `curl`, no CA certificates and no update helper, and Settings → About → Version is not a button.
+
 Patches:
 
 | Patch | Reason |
@@ -161,6 +166,18 @@ Only a build with `DISCFW_RELEASE=1` reads `VERSION`. `build.yml` sets this vari
 | Image file | `discfw-1.0.0.squashfs` | `discfw-20261206-0bfd510.squashfs` |
 
 The flasher app has a different version: `version` in `flasher-app/Cargo.toml`. It does not use `VERSION`.
+
+After a release, set `VERSION` to the next version at once. Nightly builds compare their `VERSION` with releases: a nightly build of `1.0.2` counts as older than release `1.0.2` and newer than release `1.0.1`.
+
+Each release and the nightly release also get `ota.txt`, the file that the update over Wi-Fi reads. `build.yml` uploads it after all other files, so the player never sees a release without its image:
+
+```
+name=discfw-1.0.1.squashfs sha256=… size=25862144 built=2026-12-10T10:02:11Z commit=def5678 version=1.0.1
+```
+
+`built`, `commit` and `version` are line 1 of `/etc/discfw-release` in the image. Stable: the player installs a newer `version` (semver). Nightly: a newer `built` with a different `commit`. Releases without `ota.txt` (1.0.0 and older nightly builds) are not offered: they cannot complete an update over Wi-Fi.
+
+A version that you release must read the data in `/usr/data/discfw` of the previous release. If its update fails, the player goes back to the previous release with the same data.
 
 ### Nightly builds
 
@@ -449,6 +466,24 @@ Reason: the current is 3.0 mA lower while playback is paused, and 4.4 mA lower d
 
 Reason: the restart path of the kernel does not complete.
 
+`discflash` holds `/run/discflash.lock` while it writes. `discreset` (also from the PC scripts and the flasher app), `reboot` and `poweroff` wait until the write ends, for a maximum of 10 minutes.
+
+### Update over Wi-Fi
+
+`discsys` (`ota.c`) runs the helper `/usr/libexec/discfw/ota` (`src/ota/ota`), which reads `/usr/share/discfw/ota.conf`:
+
+1. `ota fetch CHANNEL` reads `ota.txt` from `releases/latest/download/` (stable) or `releases/download/nightly/` (nightly). `discsys` compares it with `/etc/discfw-release`.
+2. `ota download CHANNEL SHA256` reads `ota.txt` again and stops if the release changed. It downloads the image to `boot/ota.part`, checks the size, the SHA-256, the files that an update needs and line 1 of `/etc/discfw-release`. Then it writes the marker `boot/ota` (`sha256`, `release`, `tries`), renames the image to `boot/rootfs.sqfs` and sets `boot/try`. `discsys` restarts the player.
+3. `/linuxrc` sees the marker and arms the watchdog for 300 s (`discreset --arm 300`). Then it boots the trial copy.
+4. `S99ota` runs `ota boot`. On the trial copy, `ota finish` waits for the first frame of discui and then for 30 s with no crash and no restart of `discsys` or `discui`. Then it disarms the watchdog, checks the battery, sets `boot/try` again (a power cut during the write boots the trial copy again) and runs `discflash` (3 tries). Then it restarts the player.
+5. On the NAND boot, `ota nand-result` compares `/etc/discfw-release` with the marker and writes `/usr/data/discfw/ota.result`. `discsys` shows the result once.
+
+If `/linuxrc` cannot boot the trial copy, it writes the failed step to the kernel log (`linuxrc: booting the NAND image: … failed`). If `boot/try` is still there on the NAND boot, the trial copy was not started: `ota nand-result` saves `dmesg` to `/usr/data/discfw/ota.log` and restarts the player once to try again. On a failed update, `ota.log` holds the kernel log of the NAND boot.
+
+`boot/.lock` makes sure that only one helper runs. `disc-tryboot`, `disc-update` and the flasher app refuse to start while the helper or `discflash` runs, and remove the OTA files.
+
+To test against a server on the PC, put its URL in `/run/ota.url` on the player, for example `http://192.168.1.10:8000`. The helper then accepts HTTP. The URL needs the paths `latest/download/` and `download/nightly/`.
+
 ### Boot
 
 The start scripts run in this sequence:
@@ -466,6 +501,7 @@ The start scripts run in this sequence:
 | `S40bluetoothd` | starts BlueZ, the Bluetooth service |
 | `S50dropbear` | if SSH is on, starts it |
 | `S95audio` | sets the audio paths in the SoC |
+| `S99ota` | completes an update over Wi-Fi ([Update over Wi-Fi](#update-over-wi-fi)) |
 
 Then init starts the services in `/etc/inittab`:
 

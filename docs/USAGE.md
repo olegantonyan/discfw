@@ -180,6 +180,30 @@ The player reads lyrics only from the microSD card. It does not use the internet
   - `scripts/disc-wifi remove SSID | list | status | on | off`.
 - On the player: `discfw wifi status | scan | list | connect ssid=S [pass=P] [hidden=1] | forget ssid=S`.
 
+## Firmware update over Wi-Fi
+
+The player can download and install new versions from GitHub. It sends no request until you tap **Check for updates**.
+
+1. Connect the player to Wi-Fi.
+2. Go to Settings → About and tap **Version**.
+3. Select the **Channel**:
+   - **Stable**: releases. The player shows a release only if its version is newer than the installed version.
+   - **Nightly**: the newest build of `master`. The player shows it only if it is newer than the installed build.
+4. Tap **Check for updates**. If there is a newer version, the player asks you to install it. After a check, the Version row on the About page shows "Update available" until you change the channel or restart the player.
+5. Tap **Install**. The battery must be at more than 40 %, or USB must be connected.
+
+Then:
+
+1. The player downloads the image (approximately 26 MB) to `/usr/data/discfw/boot` and checks its SHA-256.
+2. The player restarts into the new version. It shows "Installing update". Do not turn off the player.
+3. When the new version operates correctly, it writes itself to the flash memory. Then the player restarts again and shows "Updated to …".
+
+If the new version does not start in 5 minutes, the watchdog restarts the player into the old version, and the player shows "Update failed". If the battery goes below 40 % before the write, the player stops the update. If the write fails 3 times, the player continues to start the new version from `/usr/data`; write it with the flasher app.
+
+If the player does not respond, hold **Power** for approximately 6 seconds.
+
+On the player: `discfw ota status | check | install | cancel`.
+
 ## SSH and SFTP
 
 - Connect with `ssh -4 root@snowsky-disk-XXXX.local`. Because the player has no IPv6, use `-4` or `AddressFamily inet`.

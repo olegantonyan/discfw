@@ -3,5 +3,6 @@
 case " $* " in
 *" -f "*) sync; exec /usr/sbin/discreset ;;
 esac
+/usr/sbin/discflash -w 2> /dev/null
 touch /run/discfw-reboot
 exec /bin/busybox reboot "$@"

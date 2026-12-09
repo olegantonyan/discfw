@@ -32,7 +32,7 @@ out=$(DISC_TIMEOUT=600 scripts/disc-sh "discflash $B/rootfs.sqfs")
 echo "$out" | sed '1d;$d'
 case $(echo "$out" | tail -1) in
 '[rc=0]')
-	scripts/disc-sh "rm -f $B/try $B/rootfs.sqfs $B/rootfs.sqfs.new" > /dev/null
+	scripts/disc-sh "rm -f $B/try $B/rootfs.sqfs $B/rootfs.sqfs.new $B/ota" > /dev/null
 	echo "NAND updated and the trial copy deleted (its space frees at the next boot, which uses the NAND)"
 	;;
 '[TIMEOUT]') die "no answer from discflash after 600 s; it may still be writing: wait, then check with disc-verify" ;;

@@ -119,7 +119,7 @@ def tsv_titles(path):
 def test_every_schema_page_is_reachable():
     root_ids = {pid for pid, _ in ROOT}
     profile_pages = {f"power.{v}" for v, _ in PROFILES}
-    assert set(PAGES) <= root_ids | profile_pages
+    assert set(PAGES) <= root_ids | profile_pages | {"update"}
     assert profile_pages <= set(PAGES)
 
 
@@ -424,7 +424,7 @@ def test_about_page_rows(stack, ui):
 def test_about_version_row(make_stack, tmp_path, line, shown):
     release = tmp_path / "discfw-release"
     release.write_text(f"{line}\nbuildroot 2026.02.3\n")
-    ui = make_stack(env={"DISCUI_RELEASE": str(release)}).ui
+    ui = make_stack(env={"DISC_RELEASE": str(release)}).ui
     ui.page("about")
     assert row(ui, "Version").sub == shown
 

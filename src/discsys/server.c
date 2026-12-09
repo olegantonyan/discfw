@@ -116,6 +116,7 @@ static void snapshot(struct client *cl, const char *tag)
 		rtp_fields(&b);
 	kv_int(&b, "sleep", sys.sleep_left_s);
 	power_status(&b);
+	ota_fields(&b);
 	reply(cl, &b);
 }
 
@@ -154,6 +155,8 @@ static void handle(struct client *cl, char *line)
 		}
 		ok(cl);
 		snapshot(cl, "!state");
+		if (cl->ui)
+			ota_ui_hello();
 	} else if (!strcmp(cmd, "pong")) {
 		cl->missed = 0;
 	} else if (!strcmp(cmd, "drawn")) {
@@ -320,6 +323,20 @@ static void handle(struct client *cl, char *line)
 		kv_free(&out);
 	} else if (!strcmp(cmd, "uac")) {
 		mode_uac(kv_get_int(line, "rate", 0));
+		ok(cl);
+	} else if (!strcmp(cmd, "ota")) {
+		char e[96] = "";
+		struct kvbuf out;
+		kv_init(&out);
+		if (ota_command(a1, &out, e, sizeof(e))) {
+			err(cl, e);
+		} else {
+			lc_puts(&cl->c, out.s ? out.s : "");
+			ok(cl);
+		}
+		kv_free(&out);
+	} else if (!strcmp(cmd, "bat") && !strcmp(a1, "fake") && sys.fake_hw) {
+		hw_fake_bat(rest_of_line(line, 2));
 		ok(cl);
 	} else if (!strcmp(cmd, "toast")) {
 		ev_toast(rest_of_line(line, 1));

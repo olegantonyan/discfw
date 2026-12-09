@@ -6,7 +6,9 @@
 #define HEADER_Y 30
 #define CONTENT_Y 62
 #define ROW_H 48
+#ifndef DISCFW_REPO
 #define DISCFW_REPO "github.com/olegantonyan/discfw"
+#endif
 
 struct screen_ops {
 	const char *name;
@@ -38,6 +40,7 @@ void ui_volume_overlay(void);
 const char *ui_out_symbol(void);
 void ui_shutdown_overlay(bool reboot);
 void lowbat_update(void);
+void ota_overlay_update(void);
 
 typedef void (*ui_pick_cb)(int idx, void *ctx);
 void ui_menu(const char *title, const char *const *items, int n, ui_pick_cb cb, void *ctx);

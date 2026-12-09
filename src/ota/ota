@@ -1,0 +1,324 @@
+#!/bin/sh
+# Update over Wi-Fi: fetch CHANNEL | download CHANNEL SHA256 (for discsys) | boot (S99ota) | finish | nand-result.
+S=${DISC_DATA_DIR:-/usr/data/discfw}
+R=${DISC_RUN_DIR:-/run}
+B=$S/boot
+CONF=${DISC_SHARE_DIR:-/usr/share/discfw}/ota.conf
+MNT=$R/ota.mnt
+MAX=100663296
+REQUIRED="linuxrc sbin/init etc/inittab etc/discfw-release usr/sbin/discflash usr/sbin/discreset usr/libexec/discfw/ota etc/init.d/S99ota"
+set -f
+
+log() { logger -t ota "$*" 2>/dev/null; }
+fail() { echo "error kind=$1${2:+ $2}"; exit 1; }
+size_of() { set -- $(ls -ln "$1" 2>/dev/null); echo "${5:-0}"; }
+sha_of() { set -- $(nice -n 10 sha256sum "$1" 2>/dev/null); echo "$1"; }
+marker() { sed -n "s/^$1 //p" $B/ota 2>/dev/null; }
+
+TEST=
+[ -s $R/ota.url ] && TEST=1
+
+base_url() {
+	if [ -n "$TEST" ]; then
+		cat $R/ota.url
+	else
+		sed -n 's/^url=//p' "$CONF"
+	fi
+}
+
+wait_clock() {
+	[ -n "$TEST" ] || [ -e $R/time.synced ] || ! pidof ntpd > /dev/null && return
+	i=0
+	while [ $i -lt 20 ] && [ ! -e $R/time.synced ]; do sleep 1; i=$((i + 1)); done
+}
+
+get() {
+	proto="--proto =https --proto-redir =https"
+	[ -n "$TEST" ] && proto=
+	CODE=$(nice -n 10 curl -4 -sSL $proto --max-redirs 5 --connect-timeout 15 --speed-limit 2048 --speed-time 30 ${3:+-C -} -w '%{http_code}' -o "$2" "$1" 2> $R/ota.curl)
+	rc=$?
+	echo "$CODE" > $R/ota.code
+	[ $rc = 0 ] && case $CODE in 2??) return 0 ;; esac
+	[ $rc = 0 ] && rc=22
+	log "curl $1: exit $rc, HTTP $CODE, $(tail -n 1 $R/ota.curl 2>/dev/null)"
+	return $rc
+}
+
+kind() {
+	case $1 in
+	22) [ "$(cat $R/ota.code 2> /dev/null)" = 404 ] && echo notyet || echo net ;;
+	60 | 35) [ -e $R/time.synced ] || [ -n "$TEST" ] && echo net || echo clock ;;
+	*) echo net ;;
+	esac
+}
+
+channel_path() {
+	case $1 in
+	nightly) echo download/nightly ;;
+	*) echo latest/download ;;
+	esac
+}
+
+parse_manifest() {
+	NAME= SHA= SIZE= BUILT= COMMIT= VERSION=
+	for f in $(dd if="$1" bs=1024 count=1 2> /dev/null | head -n 1 | tr -d '\r'); do
+		case $f in
+		name=*) NAME=${f#name=} ;;
+		sha256=*) SHA=${f#sha256=} ;;
+		size=*) SIZE=${f#size=} ;;
+		built=*) BUILT=${f#built=} ;;
+		commit=*) COMMIT=${f#commit=} ;;
+		version=*) VERSION=${f#version=} ;;
+		esac
+	done
+	echo "$NAME" | grep -qE '^discfw-[0-9A-Za-z.-]+\.squashfs$' &&
+		echo "$SHA" | grep -qE '^[0-9a-f]{64}$' &&
+		echo "$SIZE" | grep -qE '^[0-9]{1,9}$' && [ "$SIZE" -gt 0 ] && [ "$SIZE" -le $MAX ] &&
+		echo "$BUILT" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' &&
+		echo "$COMMIT" | grep -qE '^[0-9a-f]{7,40}(-dirty)?$' &&
+		{ [ -z "$VERSION" ] || echo "$VERSION" | grep -qE '^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$'; }
+}
+
+manifest() {
+	tmp=$R/ota.manifest.$$
+	wait_clock
+	get "$URL/$(channel_path "$1")/ota.txt" $tmp
+	rc=$?
+	if [ $rc != 0 ]; then
+		rm -f $tmp
+		fail "$(kind $rc)"
+	fi
+	parse_manifest $tmp
+	rc=$?
+	rm -f $tmp
+	[ $rc = 0 ] || fail net
+}
+
+release_line() { echo "discfw $BUILT $COMMIT${VERSION:+ $VERSION}"; }
+
+root_loop() { awk '$2 == "/" && $1 ~ /^\/dev\/loop/ { d = $1 } END { print d }' /proc/mounts; }
+
+on_our_trial() {
+	d=$(root_loop)
+	[ -n "$d" ] && [ "$(cat /sys/block/${d#/dev/}/loop/backing_file 2>/dev/null)" = "$B/rootfs.sqfs" ]
+}
+
+lock() {
+	mkdir -p $B
+	exec 9> $B/.lock
+	flock $1 9 || fail busy
+}
+
+result() {
+	printf '%s %s\n' "$1" "$(marker release)" > $S/ota.result.new && mv $S/ota.result.new $S/ota.result
+	sync
+	log "result: $1"
+}
+
+notify() {
+	i=0
+	until discfw ota result > /dev/null 2>&1 || [ $i -ge 60 ]; do sleep 1; i=$((i + 1)); done
+}
+
+cmd_fetch() {
+	URL=$(base_url)
+	[ -n "$URL" ] || fail off
+	manifest "$1"
+	echo "release name=$NAME sha256=$SHA size=$SIZE built=$BUILT commit=$COMMIT version=$VERSION"
+}
+
+cleanup_download() {
+	[ -n "$CURL" ] && kill "$CURL" 2> /dev/null
+	grep -q " $MNT " /proc/mounts && umount $MNT
+	rm -f $B/ota.part $B/ota.new
+}
+
+cmd_download() {
+	URL=$(base_url)
+	[ -n "$URL" ] || fail off
+	lock -n
+	on_our_trial || [ -n "$(root_loop)" ] && fail trial
+	manifest "$1"
+	[ "$SHA" = "$2" ] || fail changed
+	trap cleanup_download EXIT
+	trap 'exit 1' INT TERM
+	rm -f $B/ota.part $B/ota.new $B/ota $B/try $B/rootfs.sqfs $B/rootfs.sqfs.new
+	avail=$(df -k $S | awk 'END { print $(NF - 2) }')
+	need=$((SIZE / 1024 + 2048))
+	[ "${avail:-0}" -ge $need ] || fail space "need=$((need / 1024 + 1))"
+	asset="$URL/$(channel_path "$CH")/$NAME"
+	tries=0
+	while :; do
+		get "$asset" $B/ota.part resume &
+		CURL=$!
+		last=-1
+		while kill -0 $CURL 2> /dev/null; do
+			sleep 1
+			pct=$(($(size_of $B/ota.part) * 100 / SIZE))
+			[ $pct != $last ] && echo "pct $pct" && last=$pct
+		done
+		wait $CURL
+		rc=$?
+		CURL=
+		[ $rc = 0 ] && break
+		tries=$((tries + 1))
+		[ $rc = 33 ] && rm -f $B/ota.part
+		[ $tries -lt 3 ] && [ $rc != 22 ] || fail "$(kind $rc)"
+		sleep 2
+	done
+	echo verify
+	[ "$(size_of $B/ota.part)" = "$SIZE" ] && [ "$(sha_of $B/ota.part)" = "$SHA" ] || fail sha
+	[ "$(dd if=$B/ota.part bs=4 count=1 2> /dev/null)" = hsqs ] || fail image
+	if [ -z "$DISC_FAKE_HW" ]; then
+		mkdir -p $MNT
+		mount -t squashfs -o loop,ro $B/ota.part $MNT || fail image
+		for f in $REQUIRED; do
+			[ -e "$MNT/$f" ] || { umount $MNT; fail old; }
+		done
+		line=$(head -n 1 $MNT/etc/discfw-release)
+		umount $MNT
+		[ "$line" = "$(release_line)" ] || fail image
+	fi
+	printf 'sha256 %s\nrelease %s\ntries 0\n' "$SHA" "$(release_line)" > $B/ota.new
+	mv $B/ota.new $B/ota
+	mv $B/ota.part $B/rootfs.sqfs
+	touch $B/try
+	sync
+	trap - EXIT
+	log "armed $(release_line)"
+	echo ready
+}
+
+battery_ok() {
+	st=$(timeout 10 discfw state 2> /dev/null)
+	cap=$(echo "$st" | sed -n 's/.* cap=\([0-9]*\).*/\1/p')
+	echo "$st" | grep -q ' powered=1' || [ "${cap:-0}" -gt 40 ]
+}
+
+crashes() { { dmesg; logread; } 2> /dev/null | grep -e 'sending SIG' -e 'SQUASHFS error' -e 'Scheduling for restart' -e 'respawn: ' | grep -vc usb-getty; }
+uptime_s() { cut -d. -f1 /proc/uptime; }
+alive() { timeout 10 discfw state > /dev/null 2>&1 && timeout 10 discfw ui state > /dev/null 2>&1; }
+
+healthy() {
+	until grep -q 'discui first-frame' $R/boot.log 2> /dev/null; do
+		[ "$(uptime_s)" -lt 180 ] || return 1
+		sleep 1
+	done
+	alive || return 1
+	sys=$(pidof discsys) ui=$(pidof discui) n=$(crashes)
+	sleep 30
+	alive && [ "$(pidof discsys)" = "$sys" ] && [ "$(pidof discui)" = "$ui" ] && [ "$(crashes)" = "$n" ]
+}
+
+reboot_now() {
+	rm -f $R/ota.installing
+	sync
+	/sbin/reboot
+	sleep 30
+	sync
+	/usr/sbin/discreset
+}
+
+write_failed() {
+	/usr/sbin/discreset --disarm
+	touch $B/try
+	sync
+	log "NAND write failed; the trial copy stays the boot image"
+	result write
+	rm -f $R/ota.installing
+	notify
+	exit 1
+}
+
+cmd_finish() {
+	lock
+	if [ "$(sha_of $B/rootfs.sqfs)" != "$(marker sha256)" ]; then
+		log "trial copy is not the downloaded update; leaving it alone"
+		rm -f $B/ota $R/ota.installing
+		notify
+		exit 0
+	fi
+	tries=$(marker tries)
+	[ "${tries:-0}" -ge 3 ] && write_failed
+	if ! healthy; then
+		/usr/sbin/discreset --disarm
+		log "new image did not start cleanly"
+		result start
+		rm -f $B/try $B/rootfs.sqfs $B/ota
+		reboot_now
+	fi
+	/usr/sbin/discreset --disarm
+	if ! battery_ok; then
+		result battery
+		rm -f $B/try $B/rootfs.sqfs $B/ota
+		reboot_now
+	fi
+	while :; do
+		touch $B/try
+		sync
+		out=$(/usr/sbin/discflash $B/rootfs.sqfs 2>&1)
+		rc=$?
+		log "discflash: rc=$rc $(echo "$out" | tail -n 1)"
+		[ $rc = 0 ] && break
+		/usr/sbin/discflash -n $B/rootfs.sqfs 2>&1 | grep -q ', 0 differ,' && break
+		tries=$((tries + 1))
+		sed -i "s/^tries .*/tries $tries/" $B/ota
+		sync
+		[ $tries -ge 3 ] && write_failed
+	done
+	rm -f $B/try
+	sync
+	log "written; restarting from the NAND"
+	reboot_now
+}
+
+nand_result() {
+	lock
+	rel=$(marker release)
+	if [ "$(head -n 1 /etc/discfw-release)" = "$rel" ]; then
+		result ok
+		rm -f $B/try $B/rootfs.sqfs $B/ota
+	elif [ "$(marker tries)" -ge 3 ] 2> /dev/null; then
+		result write
+		rm -f $B/try $B/rootfs.sqfs $B/ota
+	elif [ -e $B/rootfs.sqfs ] && [ "$(sha_of $B/rootfs.sqfs)" = "$(marker sha256)" ]; then
+		dmesg > $S/ota.log 2> /dev/null
+		if [ -e $B/try ] && [ -z "$(marker retried)" ]; then
+			echo "retried 1" >> $B/ota
+			log "the update was not started (see ota.log); restarting to try again"
+			reboot_now
+		fi
+		result start
+		rm -f $B/try $B/rootfs.sqfs $B/ota
+	else
+		rm -f $B/ota $R/ota.installing
+		notify
+		exit 0
+	fi
+	rm -f $R/ota.installing
+	notify
+}
+
+cmd_boot() {
+	rm -f $B/ota.part $B/ota.new
+	[ -e $B/ota ] || exit 0
+	if on_our_trial; then
+		touch $R/ota.installing
+		setsid "$0" finish < /dev/null > /dev/null 2>&1 &
+	elif [ -n "$(root_loop)" ]; then
+		rm -f $B/ota
+	else
+		[ -e $B/try ] && touch $R/ota.installing
+		setsid "$0" nand-result < /dev/null > /dev/null 2>&1 &
+	fi
+}
+
+CH=$2
+case "$1" in
+fetch) [ $# = 2 ] && cmd_fetch "$2" ;;
+download) [ $# = 3 ] && cmd_download "$2" "$3" ;;
+boot) cmd_boot ;;
+finish) cmd_finish ;;
+nand-result) nand_result ;;
+*) echo "usage: ota fetch stable|nightly | download stable|nightly SHA256 | boot" >&2; exit 2 ;;
+esac

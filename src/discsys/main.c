@@ -63,6 +63,7 @@ int main(int argc, char **argv)
 	airplay_init();
 	rtp_init();
 	eq_init();
+	ota_init();
 	mpdc_init();
 	g_unix_signal_add(SIGTERM, on_term, NULL);
 	g_unix_signal_add(SIGINT, on_term, NULL);

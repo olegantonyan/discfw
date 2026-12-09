@@ -5,7 +5,17 @@ set -e
 cd "$(dirname "$0")/.."
 img=${1:-output/images/rootfs.squashfs}
 B=/usr/data/discfw/boot
-scripts/disc-sh "grep -q ' /usr/data ubifs' /proc/mounts && mkdir -p $B && rm -f $B/try $B/rootfs.sqfs && echo ready" | grep -q '^ready' || { echo "no persistent /usr/data on the player" >&2; exit 1; }
+FREE="if command -v flock > /dev/null && ! { flock -n $B/.lock true && flock -n -s /run/discflash.lock true; }; then echo busy; else echo free; fi"
+state=$(scripts/disc-sh "grep -q ' /usr/data ubifs' /proc/mounts && mkdir -p $B && $FREE")
+if echo "$state" | grep -qx free; then
+	scripts/disc-sh "rm -f $B/try $B/rootfs.sqfs $B/ota $B/ota.part $B/ota.new" > /dev/null
+elif echo "$state" | grep -qx busy; then
+	echo "an update is downloading or writing on the player; try again when it ends" >&2
+	exit 1
+else
+	echo "no persistent /usr/data on the player" >&2
+	exit 1
+fi
 out=$(scripts/disc-sh --push "$img" $B/rootfs.sqfs)
 echo "$out" | tail -1
 scripts/disc-sh "touch $B/try && sync && echo armed" | sed -n 2p

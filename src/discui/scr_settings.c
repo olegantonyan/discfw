@@ -4,6 +4,7 @@
 #include <disc/conn.h>
 #include <disc/kv.h>
 #include <disc/paths.h>
+#include <disc/release.h>
 #include <disc/settings.h>
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -41,13 +42,14 @@ enum kind { R_SET, R_ACTION, R_INFO, R_PAGE, R_KV, R_HEADER };
 
 enum action {
 	A_SCAN, A_RESCAN, A_LIB_RESET, A_STORAGE, A_USBDAC, A_REBOOT, A_POWEROFF, A_RESET_UI, A_RESET_SETTINGS, A_ZONE, A_PROFILE,
-	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_RTP, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS
+	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_RTP, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS, A_UPDATE, A_OTA
 };
 
 struct srow {
 	enum kind kind;
 	int def;
 	int action;
+	bool accent;
 	char text[160], sub[160];
 	const char *arg;
 };
@@ -81,6 +83,8 @@ static const char *page_title(const char *id)
 	for (int i = 0; i < N_PAGES; i++)
 		if (!strcmp(pages[i].id, id))
 			return pages[i].title;
+	if (!strcmp(id, "update"))
+		return "Update";
 	if (!strncmp(id, "power.", 6)) {
 		snprintf(buf, sizeof(buf), "Profile: %s", profile_label(id + 6));
 		return buf;
@@ -278,25 +282,69 @@ static void system_rows(struct spage *p)
 
 static void version_text(char *out, size_t len)
 {
-	char line[128] = "", iso[40] = "", commit[40] = "", rel[40] = "";
-	const char *path = getenv("DISCUI_RELEASE") ? getenv("DISCUI_RELEASE") : "/etc/discfw-release";
-	FILE *f = fopen(path, "r");
+	char line[128] = "";
+	const char *path = getenv("DISC_RELEASE") ? getenv("DISC_RELEASE") : "/etc/discfw-release";
+	struct disc_build b;
+	FILE *f;
 
-	if (f) {
+	if (release_read(path, &b)) {
+		release_label(&b, out, len);
+		return;
+	}
+	if ((f = fopen(path, "r"))) {
 		if (fgets(line, sizeof(line), f))
 			line[strcspn(line, "\n")] = 0;
 		fclose(f);
 	}
-	if (sscanf(line, "discfw %39s %39s %39s", iso, commit, rel) < 1) {
-		snprintf(out, len, "%s", line[0] ? line : "unknown");
-		return;
+	snprintf(out, len, "%s", line[0] ? line : "unknown");
+}
+
+static bool ota_on(void)
+{
+	return app.sys.ota.state[0] && strcmp(app.sys.ota.state, "off");
+}
+
+static bool battery_allows_install(void)
+{
+	return app.sys.powered || (app.bat.valid && app.bat.cap > 40);
+}
+
+static const char *ota_status(void)
+{
+	static char text[96];
+	const char *st = app.sys.ota.state, *e = app.sys.ota.err;
+
+	if (!strcmp(st, "current"))
+		return "Up to date";
+	if (!strcmp(st, "available"))
+		return battery_allows_install() ? "" : "Charge above 40 % or connect USB";
+	if (strcmp(st, "error"))
+		return "";
+	if (!strcmp(e, "nolink"))
+		return "No Wi-Fi connection";
+	if (!strcmp(e, "clock"))
+		return "The clock isn't set yet; try again in a minute";
+	if (!strcmp(e, "notyet"))
+		return "Not available yet; try again later";
+	if (!strcmp(e, "space")) {
+		snprintf(text, sizeof(text), "Not enough free space: needs %d MB", app.sys.ota.need);
+		return text;
 	}
-	if (rel[0])
-		snprintf(out, len, "%s · %s", rel, commit);
-	else if (strlen(iso) >= 16 && iso[10] == 'T')
-		snprintf(out, len, "%.10s %.5s UTC%s%s", iso, iso + 11, commit[0] ? " · " : "", commit);
-	else
-		snprintf(out, len, "%s%s%s", iso, commit[0] ? " · " : "", commit);
+	if (!strcmp(e, "sha"))
+		return "Download damaged; try again";
+	if (!strcmp(e, "changed"))
+		return "The release changed; check again";
+	if (!strcmp(e, "image"))
+		return "The download isn't a firmware image";
+	if (!strcmp(e, "old"))
+		return "Install this version with the flasher app";
+	if (!strcmp(e, "trial"))
+		return "Restart the player first";
+	if (!strcmp(e, "busy"))
+		return "Another update is running";
+	if (!strcmp(e, "write"))
+		return "Update failed: couldn't write it; use the flasher app";
+	return "Can't reach GitHub";
 }
 
 static void size_text(char *out, size_t len, unsigned long long b)
@@ -408,7 +456,17 @@ static void about_rows(struct spage *p)
 
 	add_header(p, "discfw");
 	version_text(line, sizeof(line));
-	add_kv(p, "Version", line);
+	if (!ota_on()) {
+		add_kv(p, "Version", line);
+	} else {
+		r = add_action(p, A_UPDATE, "Version", NULL);
+		if (!strcmp(app.sys.ota.state, "available")) {
+			snprintf(r->sub, sizeof(r->sub), "Update available: %s", app.sys.ota.label);
+			r->accent = true;
+		} else {
+			snprintf(r->sub, sizeof(r->sub), "%s", line);
+		}
+	}
 	r = add_action(p, A_SOURCE, "Source code", NULL);
 	snprintf(r->sub, sizeof(r->sub), "%s", DISCFW_REPO);
 	r = add_action(p, A_LICENSE, "License", NULL);
@@ -458,6 +516,35 @@ static void about_rows(struct spage *p)
 	add_info(p, "Not affiliated with FiiO");
 }
 
+static void update_rows(struct spage *p)
+{
+	const char *st = app.sys.ota.state, *status = ota_status();
+	char line[160];
+	struct srow *r;
+
+	version_text(line, sizeof(line));
+	add_kv(p, "Installed", line);
+	add_settings(p, "update");
+	if (!strcmp(st, "checking")) {
+		add_info(p, "Checking…");
+	} else if (!strcmp(st, "available")) {
+		snprintf(line, sizeof(line), "Install %s", app.sys.ota.label);
+		r = add_action(p, A_OTA, line, NULL);
+		size_text(r->sub, sizeof(r->sub), (unsigned long long)app.sys.ota.size);
+	} else if (!strcmp(st, "downloading")) {
+		snprintf(line, sizeof(line), "Downloading… %d %%", app.sys.ota.pct);
+		add_action(p, A_OTA, line, NULL);
+	} else if (!strcmp(st, "verifying")) {
+		add_info(p, "Checking the download…");
+	} else if (!strcmp(st, "ready") || !strcmp(st, "installing")) {
+		add_info(p, "Restarting to install…");
+	} else {
+		add_action(p, A_OTA, "Check for updates", NULL);
+	}
+	if (status[0])
+		add_info(p, status);
+}
+
 static void library_rows(struct spage *p)
 {
 	unsigned songs, albums, artists;
@@ -487,6 +574,10 @@ static void build(struct spage *p)
 						      "Edit profile: Custom" };
 
 	p->n = 0;
+	if (!strcmp(p->id, "update")) {
+		update_rows(p);
+		return;
+	}
 	if (!strcmp(p->id, "battery"))
 		battery_rows(p);
 	else if (!strcmp(p->id, "system"))
@@ -557,6 +648,7 @@ static void row(void *ctx, int idx, struct vrow *r)
 		snprintf(r->text, sizeof(r->text), "%s", s->text);
 		snprintf(r->sub, sizeof(r->sub), "%s", s->sub);
 		r->icon = LV_SYMBOL_RIGHT;
+		r->active = s->accent;
 		break;
 	}
 }
@@ -712,6 +804,57 @@ static void set_time(void)
 	ui_datetime_input("Date and time", t, time_picked, NULL);
 }
 
+static bool ota_asked;
+
+static void ota_install(void *ctx)
+{
+	(void)ctx;
+	sysc_send("ota install");
+}
+
+static void ota_cancel(void *ctx)
+{
+	(void)ctx;
+	sysc_send("ota cancel");
+}
+
+static void ota_confirm(void)
+{
+	char text[160];
+
+	if (!battery_allows_install()) {
+		ui_toast("Charge above 40 % or connect USB");
+		return;
+	}
+	snprintf(text, sizeof(text), "Install %s? The player restarts.", app.sys.ota.label);
+	ui_confirm(text, "Install", ota_install, NULL);
+}
+
+static void ota_tap(void)
+{
+	const char *st = app.sys.ota.state;
+
+	if (!strcmp(st, "available")) {
+		ota_confirm();
+	} else if (!strcmp(st, "downloading")) {
+		ui_confirm("Stop the download?", "Stop", ota_cancel, NULL);
+	} else {
+		ota_asked = true;
+		sysc_send("ota check");
+	}
+}
+
+static void ota_follow(struct spage *p)
+{
+	const char *st = app.sys.ota.state;
+
+	if (!ota_asked || strcmp(p->id, "update") || !strcmp(st, "checking") || !strcmp(st, "idle"))
+		return;
+	ota_asked = false;
+	if (!strcmp(st, "available") && lv_screen_active() == p->scr && !ui_modal_active())
+		ota_confirm();
+}
+
 static const int sleep_mins[] = { 0, 15, 30, 45, 60, 90, 120 };
 
 static const char gpl_notice[] =
@@ -813,6 +956,12 @@ static void click(void *ctx, int idx)
 	case A_OSS:
 		nav_push(&scr_credits, "packages");
 		break;
+	case A_UPDATE:
+		nav_push(&scr_settings_page, "update");
+		break;
+	case A_OTA:
+		ota_tap();
+		break;
 	}
 }
 
@@ -844,6 +993,7 @@ static void on_event(uint32_t evs, void *ctx)
 {
 	(void)evs;
 	refresh(ctx);
+	ota_follow(ctx);
 }
 
 static void on_delete(lv_event_t *e)
@@ -874,7 +1024,9 @@ static lv_obj_t *page_create(void *arg)
 	else if (!strcmp(p->id, "library"))
 		p->timer = lv_timer_create(timer_cb, 2000, p);
 	refresh(p);
-	app_listen(p->scr, EV_SETTINGS | EV_SYS | (!strcmp(p->id, "library") ? EV_UPDATE | EV_DB : 0) | (!strcmp(p->id, "audio") ? EV_EQ : 0),
+	app_listen(p->scr,
+		   EV_SETTINGS | EV_SYS | (!strcmp(p->id, "library") ? EV_UPDATE | EV_DB : 0) | (!strcmp(p->id, "audio") ? EV_EQ : 0) |
+			   (!strcmp(p->id, "update") ? EV_BAT : 0),
 		   on_event, p);
 	lv_obj_add_event_cb(p->scr, on_delete, LV_EVENT_DELETE, p);
 	return p->scr;

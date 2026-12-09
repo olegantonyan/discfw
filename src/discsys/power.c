@@ -15,6 +15,7 @@
 static gint64 idle_since, sleep_deadline, wifi_unused, bt_unused;
 static int minute_ms = 60000;
 static int lowbat_hits, lowbat_left;
+static bool lowbat_forced;
 static bool warned;
 static guint lowbat_src, sleep_src, release_src;
 static bool pending_reboot;
@@ -82,6 +83,7 @@ static gboolean lowbat_tick(gpointer data)
 	if (--lowbat_left <= 0) {
 		lowbat_src = 0;
 		logmsg(LOG_WARNING, "battery empty (%d%%, %d mV), powering off", sys.bat.cap, sys.bat.mv);
+		lowbat_forced = true;
 		power_off(false);
 		return G_SOURCE_REMOVE;
 	}
@@ -123,7 +125,7 @@ void power_on_bat(void)
 
 static bool busy(void)
 {
-	return sys.play == PS_PLAY || (sys.mode == MODE_BTRX && sys.bt_dev[0]) || (sys.mode == MODE_AIRPLAY && sys.ap.active) ||
+	return ota_busy() || sys.play == PS_PLAY || (sys.mode == MODE_BTRX && sys.bt_dev[0]) || (sys.mode == MODE_AIRPLAY && sys.ap.active) ||
 	       (sys.mode == MODE_RTP && rtp_playing());
 }
 
@@ -297,6 +299,11 @@ void power_off(bool reboot)
 
 	if (sys.shutting_down)
 		return;
+	if (ota_installing() && !lowbat_forced) {
+		logmsg(LOG_INFO, "%s refused: installing an update", reboot ? "reboot" : "power-off");
+		ev_toast("Installing update. Don't turn off the player");
+		return;
+	}
 	sys.shutting_down = true;
 	pending_reboot = reboot;
 	logmsg(LOG_INFO, "%s requested", reboot ? "reboot" : "power-off");

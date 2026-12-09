@@ -12,6 +12,7 @@ on:
 
 env:
   DISCFW_RELEASE: ${{ github.event_name == 'release' && '1' || '' }}
+  DISCFW_REPO: ${{ github.repository }}
 
 concurrency:
   group: build-${{ github.ref }}
@@ -106,14 +107,22 @@ jobs:
           read -r _ stamp commit release _ < output/target/etc/discfw-release
           [ "$commit" = "${SHA::7}" ] || { echo "image commit '$commit', expected ${SHA::7}"; exit 1; }
           day=${stamp%%T*}
+          name="discfw-${release:-${day//-/}-$commit}.squashfs"
           mkdir -p dist
-          cp output/images/rootfs.squashfs "dist/discfw-${release:-${day//-/}-$commit}.squashfs"
+          cp output/images/rootfs.squashfs "dist/$name"
+          if [ -x output/target/usr/libexec/discfw/ota ]; then
+            read -r sha _ < <(sha256sum "dist/$name")
+            echo "name=$name sha256=$sha size=$(stat -c %s "dist/$name") built=$stamp commit=$commit version=$release" > dist/ota.txt
+            cat dist/ota.txt
+          fi
           ls -l dist
           df -h /
       - uses: actions/upload-artifact@v7
         with:
           name: discfw-image
-          path: dist/*.squashfs
+          path: |
+            dist/*.squashfs
+            dist/ota.txt
           if-no-files-found: error
 
   release:
@@ -142,8 +151,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          sha256sum -- * > sha256sums.txt
-          gh release upload --clobber "$GITHUB_REF_NAME" *
+          files=()
+          for f in *; do [ "$f" = ota.txt ] || files+=("$f"); done
+          sha256sum -- "${files[@]}" > sha256sums.txt
+          gh release delete-asset "$GITHUB_REF_NAME" ota.txt --yes || true
+          gh release upload --clobber "$GITHUB_REF_NAME" "${files[@]}" sha256sums.txt
+          [ ! -e ota.txt ] || gh release upload "$GITHUB_REF_NAME" ota.txt
       - name: publish the nightly release
         if: github.ref == 'refs/heads/master'
         env:
@@ -152,7 +165,7 @@ jobs:
         run: |
           cd dist
           image=$(ls discfw-*.squashfs)
-          sha256sum -- * > sha256sums.txt
+          sha256sum -- discfw-* > sha256sums.txt
           cat > notes.md <<EOF
           Built from ${GITHUB_SHA} on every push to master.
 
@@ -162,3 +175,4 @@ jobs:
           EOF
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" --notes-file notes.md discfw-flasher-* "$image" sha256sums.txt
+          [ ! -e ota.txt ] || gh release upload nightly ota.txt

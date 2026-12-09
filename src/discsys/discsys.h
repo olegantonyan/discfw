@@ -196,6 +196,16 @@ int power_profile_int(const char *field);
 void power_status(struct kvbuf *b);
 int power_charge_full(bool on);
 
+void ota_init(void);
+void ota_fields(struct kvbuf *b);
+int ota_command(const char *verb, struct kvbuf *out, char *err, size_t errlen);
+bool ota_busy(void);
+bool ota_installing(void);
+void ota_ui_hello(void);
+void ota_channel_changed(void);
+
+void hw_fake_bat(const char *fields);
+
 void eq_init(void);
 void eq_apply(void);
 void eq_flush(void);
