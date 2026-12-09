@@ -315,6 +315,43 @@ def test_screen_off_uses_off_bindings(stack, dsys, mpd):
     assert mpd.status()["song"] == "1"
 
 
+def lock_screen(stack, dsys):
+    mark = stack.watch.mark()
+    dsys.cmd("action", "lock")
+    assert stack.watch.wait("screen", lambda kv: kv["state"] == "off", since=mark)["locked"] == "1"
+
+
+@pytest.mark.stack(**SYS, settings={"lock.buttons": "1"})
+def test_locked_buttons_ignored(stack, dsys, mpd):
+    mpd.cmd(f'add "{ALBUM}"')
+    dsys.cmd("vol", 40)
+    lock_screen(stack, dsys)
+    mark = stack.watch.mark()
+    for key, press in [("volup", "short"), ("voldown", "long"), ("play", "short"), ("play", "double"), ("play", "long")]:
+        dsys.cmd("key", key, press)
+    barrier(stack)
+    assert stack.watch.since(mark, "key") == []
+    assert dsys.state()["vol"] == "40"
+    assert mpd.status()["state"] == "stop"
+    dsys.cmd("key", "power", "short")
+    kv = stack.watch.wait("screen", lambda kv: kv["state"] == "on", since=mark)
+    assert kv["locked"] == "1"
+    dsys.cmd("key", "volup", "short")
+    assert dsys.state()["vol"] == "40"
+    dsys.cmd("screen", "unlock")
+    dsys.cmd("key", "volup", "short")
+    assert dsys.state()["vol"] == "42"
+
+
+def test_locked_buttons_work_by_default(stack, dsys):
+    dsys.cmd("vol", 40)
+    lock_screen(stack, dsys)
+    mark = stack.watch.mark()
+    dsys.cmd("key", "volup", "short")
+    assert stack.watch.wait("key", since=mark)["action"] == "vol_up"
+    assert dsys.state()["vol"] == "42"
+
+
 def test_action_runs_and_unknown_action_fails(stack, dsys, mpd):
     mpd.cmd(f'add "{ALBUM}"')
     dsys.cmd("action", "play_pause")

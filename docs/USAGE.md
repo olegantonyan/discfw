@@ -79,6 +79,7 @@ The default actions:
 - Power has no `long` setting. If you hold Power for `keys.power_long_ms` (1.5–4 s), the player always powers off.
 - The time settings are `keys.double_ms`, `keys.long_ms` and `keys.repeat_ms`.
 - On the player, `discfw list keys.` shows these settings.
+- `lock.buttons` (off by default): when the screen is locked, the Play button and the volume buttons do not operate. The Power button, the buttons of a USB DAC and the buttons of the headphones continue to operate.
 
 ## Settings
 

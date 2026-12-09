@@ -1,3 +1,13 @@
+## [1.0.1] - nighly
+
+### Added
+
+- Option to lock the buttons (`lock.buttons`, off by default). When the screen is locked, the Play button and the volume buttons do not operate. The Power button continues to operate.
+
+### Fixed
+
+### Misc
+
 ## [1.0.0] - 8.12.2026
 
 First stable release.

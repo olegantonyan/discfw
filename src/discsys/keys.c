@@ -55,6 +55,11 @@ static bool is_power(struct key *k)
 	return !strcmp(k->name, "power");
 }
 
+static bool blocked(struct key *k)
+{
+	return !is_power(k) && sys.locked && set_get_bool("lock.buttons");
+}
+
 static bool repeats(const char *action)
 {
 	return !strcmp(action, "vol_up") || !strcmp(action, "vol_down") || !strcmp(action, "seek_fwd") || !strcmp(action, "seek_back");
@@ -159,7 +164,7 @@ static void fire(struct key *k, enum press p)
 	const char *a = is_power(k) && p == PR_LONG ? "poweroff" : binding(k, p);
 	struct kvbuf b;
 
-	if (sys.shutting_down)
+	if (sys.shutting_down || blocked(k))
 		return;
 	if (sys.screen != SCR_OFF && strcmp(a, "screen"))
 		screen_activity();
@@ -191,7 +196,7 @@ static gboolean on_long(gpointer data)
 	k->long_src = 0;
 	k->long_fired = true;
 	fire(k, PR_LONG);
-	if (!is_power(k) && repeats(binding(k, PR_LONG)))
+	if (!is_power(k) && !blocked(k) && repeats(binding(k, PR_LONG)))
 		k->repeat_src = g_timeout_add(set_get_int("keys.repeat_ms"), on_repeat, k);
 	return G_SOURCE_REMOVE;
 }
@@ -276,7 +281,7 @@ static void kernel_hold(struct key *k, int value)
 	k->down = true;
 	fire(k, PR_LONG);
 	stop_timer(&k->repeat_src);
-	if (!is_power(k) && repeats(binding(k, PR_LONG)))
+	if (!is_power(k) && !blocked(k) && repeats(binding(k, PR_LONG)))
 		k->repeat_src = g_timeout_add(set_get_int("keys.repeat_ms"), on_repeat, k);
 }
 
