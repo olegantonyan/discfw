@@ -152,6 +152,8 @@ class Proc:
         self.p = None
         self.starts = 0
         self.exits = []
+        self.reported = None
+        self.stopped = None
 
     def start(self):
         out = open(self.log, "ab")
@@ -165,6 +167,7 @@ class Proc:
     def stop(self, sig=signal.SIGTERM, timeout=10):
         if not self.alive():
             return None
+        self.stopped = self.p
         self.p.send_signal(sig)
         try:
             self.p.wait(timeout)
@@ -359,11 +362,14 @@ class Stack:
     def _supervise(self):
         while not self.sup_stop.wait(0.1):
             for name, p in list(self.procs.items()):
-                if p.p is None or p.alive() or getattr(p, "reported", None) == p.p.pid:
+                proc = p.p
+                if proc is None or proc.poll() is None or p.reported == proc.pid:
                     continue
-                p.reported = p.p.pid
-                code = p.p.returncode
+                p.reported = proc.pid
+                code = proc.returncode
                 p.exits.append((time.monotonic(), code))
+                if proc is p.stopped:
+                    continue
                 if self._restart_expected(name, code):
                     if name == "discui" and self.expect_exit.get("discui") is not True:
                         self.expect_exit.pop("discui", None)
