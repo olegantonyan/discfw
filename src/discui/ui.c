@@ -495,17 +495,23 @@ void ui_choice(const char *text, const char *a, const char *b, ui_pick_cb cb, vo
 	two_buttons(question("choice", text, cb, ctx, menu_closed), a, b, 60, false);
 }
 
-void ui_info(const char *title, const char *text)
+lv_obj_t *ui_text_box(lv_obj_t *parent)
 {
-	struct modal *m = modal_new("info", title);
-	lv_obj_t *box = lv_obj_create(m->root), *l;
+	lv_obj_t *box = lv_obj_create(parent);
 
 	lv_obj_remove_style_all(box);
 	lv_obj_set_size(box, 240, 240);
 	lv_obj_set_pos(box, (SCR_W - 240) / 2, CONTENT_Y);
 	lv_obj_set_scroll_dir(box, LV_DIR_VER);
 	lv_obj_set_scrollbar_mode(box, LV_SCROLLBAR_MODE_OFF);
-	l = ui_label(box, app.font.s, text);
+	return box;
+}
+
+void ui_info(const char *title, const char *text)
+{
+	struct modal *m = modal_new("info", title);
+	lv_obj_t *l = ui_label(ui_text_box(m->root), app.font.s, text);
+
 	lv_obj_set_width(l, 240);
 	lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
 }

@@ -94,7 +94,7 @@ Details:
 ### Forks
 
 - Set your GitHub repository (`owner/name`) in `BR2_DISCFW_REPO` in `configs/disc_defconfig`. The About page, its QR code, `/etc/os-release` `HOME_URL` and the update check use it. On GitHub, `build.yml` builds the flasher app with the repository that runs the workflow.
-- To remove the update over Wi-Fi, delete the line `BR2_PACKAGE_DISCFW_OTA=y` from `configs/disc_defconfig`. The image then has no `curl`, no CA certificates and no update helper, and Settings → About → Version is not a button.
+- To remove the update over Wi-Fi, delete the line `BR2_PACKAGE_DISCFW_OTA=y` from `configs/disc_defconfig`. The image then has no `curl`, no CA certificates and no update helper, and Settings → About → Version opens the changelog.
 
 Patches:
 

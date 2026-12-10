@@ -431,6 +431,57 @@ def test_about_version_row(make_stack, tmp_path, line, shown):
     assert row(ui, "Version").sub == shown
 
 
+CHANGELOG = """# Notes
+
+## [2.0.0] - nightly
+
+### Added
+
+- New `thing`
+- Long item
+  wrapped
+
+### Fixed
+
+## [1.0.0] - 8.12.2026
+
+First release.
+"""
+
+
+def open_changelog(ui):
+    ui.page("about")
+    ui.tap_row("Version")
+    ui.wait(lambda s: s["page"] == "update", what="the Version page")
+    ui.tap_row("Changelog")
+    ui.wait(lambda s: s["nav"].endswith(">changelog"), what="the changelog")
+
+
+def test_changelog_page(stack, ui):
+    with open(os.path.join(stack.share, "CHANGELOG.md"), "w") as f:
+        f.write(CHANGELOG)
+    open_changelog(ui)
+    texts = ui.texts()
+    start = texts.index("Notes")
+    assert texts[start:start + 10] == ["Notes", "[2.0.0] - nightly", "Added", "•", "New thing", "•", "Long item wrapped",
+                                       "Fixed", "[1.0.0] - 8.12.2026", "First release."]
+    ui.back()
+    assert ui.state()["page"] == "update"
+
+
+def test_changelog_shows_the_shipped_file(stack, ui):
+    with open(os.path.join(stack.share, "CHANGELOG.md")) as f:
+        newest = re.search(r"^## (.+)$", f.read(), re.M).group(1).strip()
+    open_changelog(ui)
+    assert newest in ui.texts()
+
+
+def test_changelog_missing(stack, ui):
+    os.remove(os.path.join(stack.share, "CHANGELOG.md"))
+    open_changelog(ui)
+    assert "Changelog not found" in ui.texts()
+
+
 def test_about_source_code_qr_opens_and_closes(ui):
     ui.page("about")
     repo = row(ui, "Source code").sub

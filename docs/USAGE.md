@@ -202,6 +202,8 @@ The player can download and install new versions from GitHub. It sends no reques
 4. Tap **Check for updates**. If there is a newer version, the player asks you to install it. After a check, the Version row on the About page shows "Update available" until you change the channel or restart the player.
 5. Tap **Install**. The battery must be at more than 40 %, or USB must be connected.
 
+The **Changelog** row under **Installed** on the Version page shows the changes in each version, up to the installed one.
+
 Then:
 
 1. The player downloads the image (approximately 26 MB) to `/usr/data/discfw/boot` and checks its SHA-256.

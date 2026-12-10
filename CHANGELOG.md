@@ -1,16 +1,17 @@
-## [1.0.1] - nightly
+## [nightly] - 
 
 ### Added
 
-- Option to lock the buttons (off by default). When the screen is locked, the Play button and the volume buttons do not operate. The Power button continues to operate.
-- Crossfade: Settings → Playback → Crossfade (0 to 12 s, off by default). An option to skip crossfade on the next track of the same album (off by default).
-- Firmware update over Wi-Fi: Settings → About → Version. Select the Stable or Nightly channel, then check for updates. The player downloads the new version, restarts, writes it and restarts again. If the new version does not start, the player goes back to the old one. During the installation, the screen shows the progress as a disc: each part of the disc is a part of the firmware, and the parts that changed show in the accent color. The screen stays on.
+- Option to lock the buttons (off by default). When the screen is locked, the Play button and the volume buttons do not operate.
+- Crossfade: Settings → Playback → Crossfade (off by default). An option to skip crossfade on the next track of the same album (off by default).
+- Firmware update over Wi-Fi: Settings → About → Version. Select the Stable or Nightly channel, then check for updates. The player downloads the new version, restarts, writes it and restarts again. If the new version does not start, the player goes back to the old one.
+- Changelog on the player: Settings → About → Version → Changelog.
 
 ### Fixed
 
 ### Misc
 
-- Forks: the build option `BR2_DISCFW_REPO` sets the GitHub repository for the About page, the update check and the flasher app. Updates over Wi-Fi can be turned off at build time (`BR2_PACKAGE_DISCFW_OTA`).
+- Build option `BR2_DISCFW_REPO` sets the GitHub repository for the About page, the update check and the flasher app. Updates over Wi-Fi can be turned off at build time (`BR2_PACKAGE_DISCFW_OTA`).
 - `discreset`, `reboot` and `poweroff` wait while a firmware write is in progress.
 
 ## [1.0.0] - 8.12.2026

@@ -155,7 +155,7 @@ def test_pages_make_no_request(ota_stack, server):
     server.publish("stable")
     ui = ota_stack().ui
     open_update(ui)
-    assert ui.rows().texts() == ["Installed", "Channel", "Check for updates"]
+    assert ui.rows().texts() == ["Installed", "Changelog", "Channel", "Check for updates"]
     assert row(ui, "Installed").sub == "2026-12-07 21:14 UTC · 583c056"
     ui.back()
     ui.back()
@@ -324,7 +324,7 @@ def test_off_in_build_without_ota(make_stack):
     version = row(ui, "Version")
     assert not version.active
     ui.row(version.i)
-    assert ui.state()["page"] == "about"
+    ui.wait(lambda s: s["nav"].endswith(">changelog"), what="the changelog")
     r = stack.sys.raw("ota", "check")
     assert not r.ok and r.kv["msg"] == "updates are off in this build"
     assert stack.sys.state()["ota"] == "off"

@@ -1,3 +1,4 @@
+#include "md.h"
 #include "ui.h"
 
 #include <disc/paths.h>
@@ -142,6 +143,69 @@ static lv_obj_t *create(void *arg)
 }
 
 const struct screen_ops scr_credits = { .name = "credits", .create = create };
+
+static lv_obj_t *wrapped(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text)
+{
+	lv_obj_t *l = ui_label(parent, font, text);
+
+	lv_obj_set_width(l, LV_PCT(100));
+	lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+	lv_obj_set_style_text_color(l, color, 0);
+	return l;
+}
+
+static void bullet(lv_obj_t *box, const char *text)
+{
+	lv_obj_t *row = lv_obj_create(box);
+
+	lv_obj_remove_style_all(row);
+	lv_obj_set_clickable(row, false);
+	lv_obj_set_scrollable(row, false);
+	lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+	lv_obj_set_style_pad_column(row, 6, 0);
+	ui_label(row, app.font.s, "•");
+	lv_obj_set_flex_grow(wrapped(row, app.font.s, lv_color_white(), text), 1);
+}
+
+static lv_obj_t *changelog_create(void *arg)
+{
+	lv_obj_t *scr = ui_screen("Changelog", NULL), *box = ui_text_box(scr), *l;
+	FILE *f = fopen(disc_share_path("CHANGELOG.md"), "r");
+	struct md_block *v = NULL;
+	int n = 0;
+
+	(void)arg;
+	if (f) {
+		n = md_read(f, &v);
+		fclose(f);
+	}
+	lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_style_pad_row(box, 6, 0);
+	for (int i = 0; i < n; i++)
+		switch (v[i].kind) {
+		case MD_HEADING:
+			if (v[i].level <= 2) {
+				l = wrapped(box, app.font.l, lv_color_white(), v[i].text);
+				lv_obj_set_style_pad_top(l, i ? 18 : 0, 0);
+			} else {
+				lv_obj_set_style_pad_top(wrapped(box, app.font.s, app.accent, v[i].text), 4, 0);
+			}
+			break;
+		case MD_ITEM:
+			bullet(box, v[i].text);
+			break;
+		case MD_PARA:
+			wrapped(box, app.font.s, lv_color_white(), v[i].text);
+			break;
+		}
+	if (!n)
+		wrapped(box, app.font.s, lv_color_hex(0x8a8a8a), "Changelog not found");
+	md_free(v, n);
+	return scr;
+}
+
+const struct screen_ops scr_changelog = { .name = "changelog", .create = changelog_create };
 
 void about_qr(void)
 {

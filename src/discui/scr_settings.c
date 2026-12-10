@@ -42,7 +42,8 @@ enum kind { R_SET, R_ACTION, R_INFO, R_PAGE, R_KV, R_HEADER };
 
 enum action {
 	A_SCAN, A_RESCAN, A_LIB_RESET, A_STORAGE, A_USBDAC, A_REBOOT, A_POWEROFF, A_RESET_UI, A_RESET_SETTINGS, A_ZONE, A_PROFILE,
-	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_RTP, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS, A_UPDATE, A_OTA
+	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_RTP, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS, A_UPDATE, A_OTA,
+	A_CHANGELOG
 };
 
 struct srow {
@@ -458,16 +459,12 @@ static void about_rows(struct spage *p)
 
 	add_header(p, "discfw");
 	version_text(line, sizeof(line));
-	if (!ota_on()) {
-		add_kv(p, "Version", line);
+	r = add_action(p, ota_on() ? A_UPDATE : A_CHANGELOG, "Version", NULL);
+	if (ota_on() && !strcmp(app.sys.ota.state, "available")) {
+		snprintf(r->sub, sizeof(r->sub), "Update available: %s", app.sys.ota.label);
+		r->accent = true;
 	} else {
-		r = add_action(p, A_UPDATE, "Version", NULL);
-		if (!strcmp(app.sys.ota.state, "available")) {
-			snprintf(r->sub, sizeof(r->sub), "Update available: %s", app.sys.ota.label);
-			r->accent = true;
-		} else {
-			snprintf(r->sub, sizeof(r->sub), "%s", line);
-		}
+		snprintf(r->sub, sizeof(r->sub), "%s", line);
 	}
 	r = add_action(p, A_SOURCE, "Source code", NULL);
 	snprintf(r->sub, sizeof(r->sub), "%s", DISCFW_REPO);
@@ -526,6 +523,7 @@ static void update_rows(struct spage *p)
 
 	version_text(line, sizeof(line));
 	add_kv(p, "Installed", line);
+	add_action(p, A_CHANGELOG, "Changelog", NULL);
 	add_settings(p, "update");
 	if (!strcmp(st, "checking")) {
 		add_info(p, "Checking…");
@@ -963,6 +961,9 @@ static void click(void *ctx, int idx)
 		break;
 	case A_OTA:
 		ota_tap();
+		break;
+	case A_CHANGELOG:
+		nav_push(&scr_changelog, NULL);
 		break;
 	}
 }

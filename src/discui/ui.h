@@ -53,6 +53,7 @@ void ui_text_input(const char *title, const char *initial, bool secret, void (*c
 void ui_number_input(const char *title, int val, int min, int max, int step, const char *unit, void (*cb)(int v, void *ctx), void *ctx);
 void ui_datetime_input(const char *title, time_t t, void (*cb)(time_t t, void *ctx), void *ctx);
 void ui_info(const char *title, const char *text);
+lv_obj_t *ui_text_box(lv_obj_t *parent);
 
 typedef void (*ui_spin_cb)(lv_obj_t *spin, int steps, void *ctx);
 lv_obj_t *ui_spin(lv_obj_t *parent, int width, bool tappable, ui_spin_cb cb, void *ctx);
@@ -138,7 +139,7 @@ lv_obj_t *ui_modal(void (*closed)(void *ctx), void *ctx);
 
 extern const struct screen_ops scr_home, scr_folders, scr_np, scr_queue, scr_playlists, scr_playlist, scr_library,
 	scr_settings, scr_settings_page, scr_wifi, scr_bt, scr_mode, scr_eq, scr_eq_presets, scr_eq_edit, scr_eq_param,
-	scr_eq_filter, scr_credits;
+	scr_eq_filter, scr_credits, scr_changelog;
 
 struct eq_preset;
 void eq_open_editor(const char *id);
