@@ -139,7 +139,8 @@ A PC build and a container build cannot use the same `output/`. To change from o
 `.github/workflows/build.yml` does these tasks:
 
 - It builds the image in the container (`scripts/docker-build`).
-- It does the tests of the flasher app and builds the flasher app for macOS and Windows.
+- It does the tests of the flasher app.
+- It builds the flasher app for macOS and Windows for a release, when there is no nightly release, or when `flasher-app/` (not only `*.md` files) or `build.yml` changed since the flasher in the nightly release. Otherwise, the new nightly release gets the flasher files of the previous one. A hidden line in the notes of the nightly release records the source of its flasher files.
 - It does a check of the image with a command-line build of the flasher for Linux.
 
 On each push to `master`, the result replaces the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly). The release contains the image `discfw-DATE-COMMIT.squashfs`, the flasher files and `sha256sums.txt`. The image is the `rootfs.squashfs` of the build. Its date and commit come from its `/etc/discfw-release`.

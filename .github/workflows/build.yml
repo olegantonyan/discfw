@@ -19,6 +19,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  flasher-reuse:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      key: ${{ steps.check.outputs.key }}
+      commit: ${{ steps.check.outputs.commit }}
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          key=$(git ls-tree -r HEAD -- flasher-app .github/workflows/build.yml | grep -v '\.md$' | sha256sum | cut -c1-16)
+          build=true commit=$SHA
+          if [ "$GITHUB_EVENT_NAME" != release ] && nightly=$(gh release view nightly --json body,assets --jq '.body, .assets[].name' | tr -d '\r'); then
+            old=$(sed -n "s/^<!-- flasher $key \([0-9a-f]\{40\}\) -->\$/\1/p" <<<"$nightly")
+            if [ -n "$old" ] && grep -qx discfw-flasher-macos.zip <<<"$nightly" && grep -qx discfw-flasher-windows-x86_64.exe <<<"$nightly"; then
+              build=false commit=$old
+            fi
+          fi
+          echo "key=$key build=$build commit=$commit"
+          printf 'key=%s\nbuild=%s\ncommit=%s\n' "$key" "$build" "$commit" >> "$GITHUB_OUTPUT"
+
   flasher-test:
     runs-on: ubuntu-24.04
     defaults:
@@ -36,6 +64,8 @@ jobs:
           path: flasher-app/target/release/discfw-flasher
 
   flasher-macos:
+    needs: flasher-reuse
+    if: needs.flasher-reuse.outputs.build == 'true'
     runs-on: macos-15
     defaults:
       run:
@@ -62,6 +92,8 @@ jobs:
           path: flasher-app/target/dist/discfw-flasher-macos.zip
 
   flasher-windows:
+    needs: flasher-reuse
+    if: needs.flasher-reuse.outputs.build == 'true'
     runs-on: windows-2025
     defaults:
       run:
@@ -126,7 +158,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [flasher-test, flasher-macos, flasher-windows, firmware]
+    needs: [flasher-reuse, flasher-test, flasher-macos, flasher-windows, firmware]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -140,6 +173,12 @@ jobs:
         with:
           name: flasher-check
           path: flasher
+      - name: reuse the flasher apps of the nightly release
+        if: needs.flasher-reuse.outputs.build == 'false' && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download nightly --dir dist --pattern 'discfw-flasher-*'
       - name: check the image with the flasher
         run: |
           chmod +x flasher/discfw-flasher
@@ -162,6 +201,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          FLASHER_KEY: ${{ needs.flasher-reuse.outputs.key }}
+          FLASHER_COMMIT: ${{ needs.flasher-reuse.outputs.commit }}
         run: |
           cd dist
           image=$(ls discfw-*.squashfs)
@@ -170,8 +211,10 @@ jobs:
           Built from ${GITHUB_SHA} on every push to master. What's new: [CHANGELOG.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/CHANGELOG.md).
 
           - \`${image}\`: the discfw image.
-          - \`discfw-flasher-*\`: the flasher app for macOS and Windows.
+          - \`discfw-flasher-*\`: the flasher app for macOS and Windows, built from ${FLASHER_COMMIT::7}.
           - The flasher app for Linux: packages for [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html).
+
+          <!-- flasher ${FLASHER_KEY} ${FLASHER_COMMIT} -->
           EOF
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" --notes-file notes.md discfw-flasher-* "$image" sha256sums.txt
