@@ -228,6 +228,20 @@ def test_play_order_applies_to_mpd(stack, dsys, mpd, order, flags):
     mpd.wait(lambda s: (s["repeat"], s["random"], s["single"]) == flags, what=f"MPD flags for {order}")
 
 
+@pytest.mark.patched_mpd
+def test_crossfade_applies_to_mpd_and_on_connect(stack, dsys, mpd):
+    dsys.set("play.crossfade", "3")
+    mpd.wait(lambda s: (s.get("xfade"), s.get("xfade_skip_album")) == ("3", "0"), what="crossfade 3 s")
+    dsys.set("play.crossfade_skip_album", "1")
+    mpd.wait(lambda s: s.get("xfade_skip_album") == "1", what="skip within albums")
+    mpd.cmd("crossfade 0")
+    mpd.cmd("crossfade_skip_album 0")
+    stack.restart_discsys()
+    mpd.wait(lambda s: (s.get("xfade"), s.get("xfade_skip_album")) == ("3", "1"), what="crossfade set again on connect")
+    stack.sys.set("play.crossfade", "0")
+    mpd.wait(lambda s: "xfade" not in s, what="crossfade off")
+
+
 def test_vol_absolute_relative_and_clamped(stack, dsys, mpd):
     for cmd, want in [("30", 30), ("+5", 35), ("-10", 25), ("150", 100), ("-500", 0), ("+7", 7)]:
         mark = stack.watch.mark()

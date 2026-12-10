@@ -122,6 +122,16 @@ Settings → About shows:
 - Some updates add tags to `metadata_to_use` in `mpd-run`. After such an update, MPD builds the database again, once.
 - The player keeps the queue, the position and the current folder when it powers off.
 
+### Crossfade
+
+- Settings → Playback → Crossfade (`play.crossfade`) sets the overlap of two songs, from 0 to 12 s. With 0 (default), the songs play gapless.
+- Skip crossfade within albums (`play.crossfade_skip_album`, off by default) plays the next track of the same album gapless. Other song changes continue to fade.
+- The next track of the same album has:
+  - The same album tag. If the two songs have an album artist tag, this tag is also the same.
+  - The next track number on the same disc, or track 1 on the next disc.
+- The option does not apply to songs without an album tag or a track number.
+- MPD does not crossfade a song that is shorter than 20 s. MPD also does not crossfade two songs with different sample rates, sample formats or numbers of channels.
+
 ### CUE sheets
 
 - A CUE sheet can be a `.cue` file. It can also be a sheet in a music file of 10 minutes or longer.

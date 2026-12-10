@@ -58,6 +58,8 @@ const struct set_def set_defs[] = {
 	B("play.recursive", "0", "playback", "Folder play includes subfolders"),
 	B("play.through_folders", "1", "playback", "Play through folders"),
 	E("play.replaygain", "off", "off=Off|track=Track|album=Album|auto=Auto", "playback", "ReplayGain"),
+	I("play.crossfade", "0", 0, 12, 1, "playback", "Crossfade", "s"),
+	B("play.crossfade_skip_album", "0", "playback", "Skip crossfade within albums"),
 	E("play.sleep_action", "pause", "pause=Pause|poweroff=Power off", "playback", "Sleep timer action"),
 	E("pl.group", "album", "none=No grouping|album=Album|folder=Folder|both=Album and folder", "playback",
 	  "Group playlist and queue by"),

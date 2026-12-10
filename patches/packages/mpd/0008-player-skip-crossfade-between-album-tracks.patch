@@ -1,0 +1,170 @@
+From: discfw
+Subject: [PATCH] player: skip crossfade between tracks of an album
+
+The new command "crossfade_skip_album 1" plays the next song gapless,
+without crossfade or MixRamp, when it is the next track of the same
+album: same album, same album artist (when both songs have one), and
+track N+1 on the same disc or track 1 of the next disc. Live albums,
+DJ mixes and CUE images stay gapless while other song changes fade.
+"status" shows the flag as "xfade_skip_album". It is not saved in the
+state file: the client sets it again after each connect.
+---
+--- a/src/player/CrossFade.hxx
++++ b/src/player/CrossFade.hxx
+@@ -28,6 +28,8 @@
+ 	 */
+ 	FloatDuration mixramp_delay{-1};
+ 
++	bool skip_album = false;
++
+ 	constexpr bool IsEnabled() const noexcept {
+ 		return duration.count() > 0;
+ 	}
+--- a/src/player/Control.hxx
++++ b/src/player/Control.hxx
+@@ -292,6 +292,12 @@
+ 		return cross_fade.mixramp_delay;
+ 	}
+ 
++	void SetCrossFadeSkipAlbum(bool skip_album) noexcept;
++
++	bool GetCrossFadeSkipAlbum() const noexcept {
++		return cross_fade.skip_album;
++	}
++
+ 	void LockSetReplayGainMode(ReplayGainMode _mode) noexcept {
+ 		const std::scoped_lock protect{mutex};
+ 		replay_gain_mode = _mode;
+--- a/src/player/Control.cxx
++++ b/src/player/Control.cxx
+@@ -291,6 +291,14 @@
+ }
+ 
+ void
++PlayerControl::SetCrossFadeSkipAlbum(bool skip_album) noexcept
++{
++	cross_fade.skip_album = skip_album;
++
++	listener.OnPlayerOptionsChanged();
++}
++
++void
+ PlayerControl::SetMixRampDb(float _mixramp_db) noexcept
+ {
+ 	cross_fade.mixramp_db = _mixramp_db;
+--- a/src/player/Thread.cxx
++++ b/src/player/Thread.cxx
+@@ -37,10 +37,44 @@
+ #include <exception>
+ #include <memory>
+ 
++#include <stdlib.h>
+ #include <string.h>
+ 
+ static constexpr Domain player_domain("player");
+ 
++static long
++TagNumber(const Tag &tag, TagType type) noexcept
++{
++	const char *value = tag.GetValue(type);
++	return value != nullptr ? strtol(value, nullptr, 10) : 0;
++}
++
++static bool
++IsNextAlbumTrack(const Tag &a, const Tag &b) noexcept
++{
++	const char *album_a = a.GetValue(TAG_ALBUM);
++	const char *album_b = b.GetValue(TAG_ALBUM);
++	if (album_a == nullptr || album_b == nullptr ||
++	    strcmp(album_a, album_b) != 0)
++		return false;
++
++	const char *artist_a = a.GetValue(TAG_ALBUM_ARTIST);
++	const char *artist_b = b.GetValue(TAG_ALBUM_ARTIST);
++	if (artist_a != nullptr && artist_b != nullptr &&
++	    strcmp(artist_a, artist_b) != 0)
++		return false;
++
++	const long track_a = TagNumber(a, TAG_TRACK);
++	const long track_b = TagNumber(b, TAG_TRACK);
++	if (track_a <= 0 || track_b <= 0)
++		return false;
++
++	const long disc_a = TagNumber(a, TAG_DISC);
++	const long disc_b = TagNumber(b, TAG_DISC);
++	return (disc_b == disc_a && track_b == track_a + 1) ||
++		(disc_b == disc_a + 1 && track_b == 1);
++}
++
+ /**
+  * Start playback as soon as enough data for this duration has been
+  * pushed to the decoder pipe.
+@@ -870,6 +904,12 @@
+                    decoders parse only after reporting readiness */
+ 		return;
+ 
++	if (pc.cross_fade.skip_album && song != nullptr &&
++	    IsNextAlbumTrack(song->GetTag(), dc.song->GetTag())) {
++		xfade_state = CrossFadeState::DISABLED;
++		return;
++	}
++
+ 	if (!pc.cross_fade.CanCrossFade(pc.total_time, dc.total_time,
+ 					dc.out_audio_format,
+ 					play_audio_format)) {
+--- a/src/command/PlayerCommands.hxx
++++ b/src/command/PlayerCommands.hxx
+@@ -62,6 +62,9 @@
+ handle_crossfade(Client &client, Request request, Response &response);
+ 
+ CommandResult
++handle_crossfade_skip_album(Client &client, Request request, Response &response);
++
++CommandResult
+ handle_mixrampdb(Client &client, Request request, Response &response);
+ 
+ CommandResult
+--- a/src/command/PlayerCommands.cxx
++++ b/src/command/PlayerCommands.cxx
+@@ -40,6 +40,7 @@
+ #define COMMAND_STATUS_BITRATE          "bitrate"
+ #define COMMAND_STATUS_ERROR            "error"
+ #define COMMAND_STATUS_CROSSFADE	"xfade"
++#define COMMAND_STATUS_CROSSFADE_SKIP_ALBUM	"xfade_skip_album"
+ #define COMMAND_STATUS_MIXRAMPDB	"mixrampdb"
+ #define COMMAND_STATUS_MIXRAMPDELAY	"mixrampdelay"
+ #define COMMAND_STATUS_AUDIO		"audio"
+@@ -146,6 +147,9 @@
+ 		r.Fmt(COMMAND_STATUS_CROSSFADE ": {}\n",
+ 		      lround(pc.GetCrossFade().count()));
+ 
++	r.Fmt(COMMAND_STATUS_CROSSFADE_SKIP_ALBUM ": {}\n",
++	      (unsigned)pc.GetCrossFadeSkipAlbum());
++
+ 	if (pc.GetMixRampDelay() > FloatDuration::zero())
+ 		r.Fmt(COMMAND_STATUS_MIXRAMPDELAY ": {}\n",
+ 		      pc.GetMixRampDelay().count());
+@@ -311,6 +315,13 @@
+ 	return CommandResult::OK;
+ }
+ 
++CommandResult
++handle_crossfade_skip_album(Client &client, Request args, [[maybe_unused]] Response &r)
++{
++	client.GetPlayerControl().SetCrossFadeSkipAlbum(args.ParseBool(0));
++	return CommandResult::OK;
++}
++
+ CommandResult
+ handle_mixrampdb(Client &client, Request args, [[maybe_unused]] Response &r)
+ {
+--- a/src/command/AllCommands.cxx
++++ b/src/command/AllCommands.cxx
+@@ -87,6 +87,7 @@
+ 	{ "count", PERMISSION_READ, 1, -1, handle_count },
+ #endif
+ 	{ "crossfade", PERMISSION_PLAYER, 1, 1, handle_crossfade },
++	{ "crossfade_skip_album", PERMISSION_PLAYER, 1, 1, handle_crossfade_skip_album },
+ 	{ "currentsong", PERMISSION_READ, 0, 0, handle_currentsong },
+ 	{ "decoders", PERMISSION_READ, 0, 0, handle_decoders },
+ 	{ "delete", PERMISSION_PLAYER, 1, 1, handle_delete },
