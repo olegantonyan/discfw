@@ -160,7 +160,9 @@ static void value_text(const struct set_def *d, char *out, size_t len)
 		snprintf(out, len, "%s", v[0] == '1' ? "On" : "Off");
 		break;
 	case SET_INT:
-		if (!strcmp(v, "0") && (strstr(d->label, "after") || strstr(d->label, "when") || strstr(d->label, "0 = off")))
+		if (!strcmp(v, "0") && !strcmp(d->key, "play.crossfade"))
+			snprintf(out, len, "Off");
+		else if (!strcmp(v, "0") && (strstr(d->label, "after") || strstr(d->label, "when") || strstr(d->label, "0 = off")))
 			snprintf(out, len, "Never / off");
 		else
 			snprintf(out, len, "%s %s", v, d->unit ? d->unit : "");

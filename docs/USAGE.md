@@ -124,7 +124,7 @@ Settings → About shows:
 
 ### Crossfade
 
-- Settings → Playback → Crossfade (`play.crossfade`) sets the overlap of two songs, from 0 to 12 s. With 0 (default), the songs play gapless.
+- Settings → Playback → Crossfade (`play.crossfade`) sets the overlap of two songs, from 0 to 12 s. With 0 (Off, the default), the songs play gapless.
 - Skip crossfade within albums (`play.crossfade_skip_album`, off by default) plays the next track of the same album gapless. Other song changes continue to fade.
 - The next track of the same album has:
   - The same album tag. If the two songs have an album artist tag, this tag is also the same.
