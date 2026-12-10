@@ -14,6 +14,8 @@ on:
       - "patches/packages/mpd/**"
       - "patches/packages/lvgl/**"
       - "docker/hosttest.Dockerfile"
+      - "flasher-app/**"
+      - "!flasher-app/**.md"
       - ".github/workflows/test.yml"
   schedule:
     - cron: "17 3 * * *"
@@ -34,6 +36,17 @@ env:
   FULL: ${{ (github.event_name == 'schedule' || inputs.full) && '--full' || '' }}
 
 jobs:
+  flasher:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: flasher-app
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup default stable
+      - run: cargo test -p discfw-flasher-core --locked
+      - run: make -C writer test
+
   image:
     runs-on: ubuntu-24.04
     steps:

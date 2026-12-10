@@ -36,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          key=$(git ls-tree -r HEAD -- flasher-app .github/workflows/build.yml | grep -v '\.md$' | sha256sum | cut -c1-16)
+          key=$(git ls-tree -r HEAD -- flasher-app | grep -v '\.md$' | sha256sum | cut -c1-16)
           build=true commit=$SHA
           if [ "$GITHUB_EVENT_NAME" != release ] && nightly=$(gh release view nightly --json body,assets --jq '.body, .assets[].name' | tr -d '\r'); then
             old=$(sed -n "s/^<!-- flasher $key \([0-9a-f]\{40\}\) -->\$/\1/p" <<<"$nightly")
@@ -47,7 +47,7 @@ jobs:
           echo "key=$key build=$build commit=$commit"
           printf 'key=%s\nbuild=%s\ncommit=%s\n' "$key" "$build" "$commit" >> "$GITHUB_OUTPUT"
 
-  flasher-test:
+  flasher-check:
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -55,8 +55,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable
-      - run: cargo test -p discfw-flasher-core --locked
-      - run: make -C writer test
       - run: cargo build --release --locked -p discfw-flasher --no-default-features
       - uses: actions/upload-artifact@v7
         with:
@@ -158,7 +156,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [flasher-reuse, flasher-test, flasher-macos, flasher-windows, firmware]
+    needs: [flasher-reuse, flasher-check, flasher-macos, flasher-windows, firmware]
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     permissions:

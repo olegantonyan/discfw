@@ -139,8 +139,7 @@ A PC build and a container build cannot use the same `output/`. To change from o
 `.github/workflows/build.yml` does these tasks:
 
 - It builds the image in the container (`scripts/docker-build`).
-- It does the tests of the flasher app.
-- It builds the flasher app for macOS and Windows for a release, when there is no nightly release, or when `flasher-app/` (not only `*.md` files) or `build.yml` changed since the flasher in the nightly release. Otherwise, the new nightly release gets the flasher files of the previous one. A hidden line in the notes of the nightly release records the source of its flasher files.
+- It builds the flasher app for macOS and Windows for a release, when there is no nightly release, or when `flasher-app/` (not only `*.md` files) changed since the flasher in the nightly release. Otherwise, the new nightly release gets the flasher files of the previous one. A hidden line in the notes of the nightly release records the source of its flasher files.
 - It does a check of the image with a command-line build of the flasher for Linux.
 
 On each push to `master`, the result replaces the [nightly release](https://github.com/olegantonyan/discfw/releases/tag/nightly). The release contains the image `discfw-DATE-COMMIT.squashfs`, the flasher files and `sha256sums.txt`. The image is the `rootfs.squashfs` of the build. Its date and commit come from its `/etc/discfw-release`.
@@ -649,7 +648,7 @@ If `dl/lvgl` does not have the LVGL source, the build downloads it and checks it
 
 ### PC tests
 
-`scripts/host-test [--container] [all|unit|shell|ui|crawl|monkey] [--full] [-- PYTEST_ARGS]` runs all the tests. GitHub Actions runs the same tests on each push and pull request (`.github/workflows/test.yml`). The long crawl and monkey runs occur each night.
+`scripts/host-test [--container] [all|unit|shell|ui|crawl|monkey] [--full] [-- PYTEST_ARGS]` runs all the tests. GitHub Actions runs the same tests on each push and pull request (`.github/workflows/test.yml`), with the tests of the flasher app (`cargo test` and `make -C writer test` in `flasher-app/`). The long crawl and monkey runs occur each night.
 
 - `--container` runs in `docker/hosttest.Dockerfile` with podman or docker. The image has Ubuntu 24.04 with libmpdclient 2.23, and MPD 0.24.8 with the patches of the player. Thus the CUE checks pass. Its objects go to `output/host-ctr`.
 - `unit`: `host-build test` and `test-asan`.
