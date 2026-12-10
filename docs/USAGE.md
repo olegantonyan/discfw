@@ -122,6 +122,34 @@ Settings → About shows:
 - Some updates add tags to `metadata_to_use` in `mpd-run`. After such an update, MPD builds the database again, once.
 - The player keeps the queue, the position and the current folder when it powers off.
 
+### ReplayGain
+
+The player sets the level of each song from its ReplayGain tags. The player does not measure the loudness.
+
+- Settings → Playback → ReplayGain (`play.replaygain`) has Off (the default), Track, Album and Auto. Auto uses the track gain in Shuffle and the album gain in the other play orders.
+- The player reads the `REPLAYGAIN_*` tags. In Opus files, it reads only `R128_TRACK_GAIN` and `R128_ALBUM_GAIN`.
+- A song without tags is louder than a song with tags. Add the tags to all songs.
+- New tags apply at the next play. It is not necessary to scan the library again.
+- A CUE image has 1 gain for all its tracks.
+- If your folders do not contain albums, set ReplayGain to Track.
+
+To add the tags to all songs on the card, use [rsgain](https://github.com/complexlogic/rsgain) on a Linux PC. Debian 13, Ubuntu 24.04 and Fedora have it in their repositories. rsgain uses each folder as 1 album. `CARD` is the folder where the PC mounts the card, for example `/run/media/USER/DISC`.
+
+1. Put the card in a card reader. The USB storage mode of the player is slow (approximately 6 MB/s).
+2. Add the tags to all songs on the card:
+   ```
+   rsgain easy -S -m MAX CARD
+   ```
+3. Add the R128 tags to the Opus files. `find` starts rsgain 1 time for each folder:
+   ```
+   find CARD -iname '*.opus' -execdir rsgain custom -a -s i -c p -o r {} +
+   ```
+4. After you add music to the card, do steps 2 and 3 again. `-S` skips the songs that have tags.
+
+- In step 2, rsgain reads all files on the card. The first time, this takes approximately the same time as a copy of all music to the card.
+- If you copy music to the card with rsync, use `-u`. Without `-u`, rsync replaces the songs with tags with the songs from the PC.
+- To see the tags of a file: `ffprobe -v error -show_entries format_tags:stream_tags FILE | grep -i -E 'replaygain|r128'`.
+
 ### Crossfade
 
 - Settings → Playback → Crossfade (`play.crossfade`) sets the overlap of two songs, from 0 to 12 s. With 0 (Off, the default), the songs play gapless.
