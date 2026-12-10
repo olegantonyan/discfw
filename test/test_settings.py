@@ -113,6 +113,14 @@ def step_buttons(ui):
     return minus, plus
 
 
+def open_enabled(ui, dsys, page):
+    for e in entries(page):
+        if e["needs"] and dsys.get(e["needs"]) == "0":
+            dsys.set(e["needs"], "1")
+    ui.page(page)
+    until(lambda: not [r for r in ui.rows().items if r.disabled], f"every row on {page} enabled")
+
+
 def tsv_titles(path):
     with open(path) as f:
         return [l.split("\t")[0] for l in f.read().splitlines() if l and not l.startswith("#")]
@@ -121,7 +129,7 @@ def tsv_titles(path):
 def test_every_schema_page_is_reachable():
     root_ids = {pid for pid, _ in ROOT}
     profile_pages = {f"power.{v}" for v, _ in PROFILES}
-    assert set(PAGES) <= root_ids | profile_pages | {"update"}
+    assert set(PAGES) <= root_ids | profile_pages | {"update", "crossfade"}
     assert profile_pages <= set(PAGES)
 
 
@@ -167,7 +175,7 @@ def test_page_lists_schema_settings_in_order(ui, dsys, page):
 
 @pytest.mark.parametrize("page", pages_with("bool"))
 def test_bool_rows_toggle(stack, ui, dsys, page):
-    ui.page(page)
+    open_enabled(ui, dsys, page)
     for e in entries(page, "bool"):
         key, label = e["key"], e["label"]
         before = dsys.get(key)
@@ -182,7 +190,7 @@ def test_bool_rows_toggle(stack, ui, dsys, page):
 
 @pytest.mark.parametrize("page", pages_with("enum", RESTART_KEYS))
 def test_enum_rows_pick(stack, ui, dsys, page):
-    ui.page(page)
+    open_enabled(ui, dsys, page)
     for e in entries(page, "enum"):
         key, label = e["key"], e["label"]
         if key in RESTART_KEYS:
@@ -215,7 +223,7 @@ def test_enum_rows_pick(stack, ui, dsys, page):
 
 @pytest.mark.parametrize("page", pages_with("int"))
 def test_int_rows_edit(stack, ui, dsys, page):
-    ui.page(page)
+    open_enabled(ui, dsys, page)
     for e in entries(page, "int"):
         key, label, step = e["key"], e["label"], e["step"]
         cur = int(dsys.get(key))
@@ -249,7 +257,7 @@ def test_int_rows_edit(stack, ui, dsys, page):
 
 @pytest.mark.parametrize("page", pages_with("str", {"time.zone"}))
 def test_string_rows_type(stack, ui, dsys, page):
-    ui.page(page)
+    open_enabled(ui, dsys, page)
     for e in entries(page, "str"):
         key, label = e["key"], e["label"]
         if key == "time.zone":
@@ -384,6 +392,35 @@ def test_action_rows_open_their_screens(ui, page, label, nav):
     assert ui.state()["nav"] == f"home>settings_page>{nav}"
     ui.back()
     assert ui.state()["page"] == page
+
+
+def test_crossfade_page_mutes_its_options_until_crossfade_is_on(stack, ui, dsys):
+    def disabled():
+        return {r.text for r in ui.rows().items if r.disabled}
+
+    ui.page("playback")
+    texts = ui.rows().texts()
+    assert texts.index("Crossfade") == texts.index("ReplayGain") + 1
+    wait_row(ui, "Crossfade", "Off")
+    ui.tap_row("Crossfade")
+    assert ui.state()["page"] == "crossfade"
+    assert disabled() == {"Skip crossfade within albums", "MixRamp (overlap by loudness)", "MixRamp level"}
+    mark = stack.watch.mark()
+    open_row(ui, "MixRamp (overlap by loudness)")
+    open_row(ui, "MixRamp level")
+    stack.ui_barrier()
+    assert ui.state()["modal"] == 0
+    assert sets_since(stack, mark, "play.mixramp") == [] and dsys.get("play.mixramp") == "0"
+    dsys.set("play.crossfade", "5")
+    until(lambda: disabled() == {"MixRamp level"}, "MixRamp to enable with crossfade")
+    mark = stack.watch.mark()
+    open_row(ui, "MixRamp (overlap by loudness)")
+    assert wait_set(stack, "play.mixramp", mark) == "1"
+    until(lambda: disabled() == set(), "MixRamp level to enable with MixRamp")
+    ui.back()
+    wait_row(ui, "Crossfade", "5 s · MixRamp")
+    dsys.set("play.crossfade", "0")
+    wait_row(ui, "Crossfade", "Off")
 
 
 def test_sleep_timer_row_starts_and_stops_timer(stack, ui, dsys):

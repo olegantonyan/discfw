@@ -152,13 +152,25 @@ To add the tags to all songs on the card, use [rsgain](https://github.com/comple
 
 ### Crossfade
 
-- Settings → Playback → Crossfade (`play.crossfade`) sets the overlap of two songs, from 0 to 12 s. With 0 (Off, the default), the songs play gapless.
+- Settings → Playback → Crossfade opens the Crossfade page. Its Crossfade row (`play.crossfade`) sets the overlap of two songs, from 0 to 12 s. With 0 (Off, the default), the songs play gapless, and the other rows on the page are gray and cannot be changed.
 - Skip crossfade within albums (`play.crossfade_skip_album`, off by default) plays the next track of the same album gapless. Other song changes continue to fade.
 - The next track of the same album has:
   - The same album tag. If the two songs have an album artist tag, this tag is also the same.
   - The next track number on the same disc, or track 1 on the next disc.
 - The option does not apply to songs without an album tag or a track number.
 - MPD does not crossfade a song that is shorter than 20 s. MPD also does not crossfade two songs with different sample rates, sample formats or numbers of channels.
+
+#### MixRamp
+
+MixRamp starts the next song where the current song becomes quiet and the next song becomes loud. Each song change gets its own overlap.
+
+- Settings → Playback → Crossfade → MixRamp (`play.mixramp`, off by default). You can turn on MixRamp only when Crossfade is on.
+- MixRamp level (`play.mixramp_db`, from −40 to 0 dB, default −17 dB; you can change it only when MixRamp is on) is the loudness where the two songs meet. 0 dB is the ReplayGain reference loudness. A higher level gives a longer overlap. With ReplayGain on, the level applies after ReplayGain.
+- The player measures the end of each song and the start of the next song during playback. You do not have to prepare the music. If a song has `MIXRAMP_START` and `MIXRAMP_END` tags, the player uses the tags.
+- The two songs overlap at full volume, without a fade. The overlap is 1 s shorter than the measured value. If no overlap is left, the songs play gapless.
+- The Crossfade time does not limit the overlap. The player uses the Crossfade time only for a song that it cannot measure.
+- The audio buffer limits the overlap: approximately 34 s for 16-bit 44.1 kHz, 16 s for 24-bit 44.1 kHz and 7 s for 24-bit 96 kHz.
+- The player measures the last 20 s of a song and the start of the next song: approximately 12 s for 16-bit 44.1 kHz, 6 s for 24-bit 44.1 kHz and 3 s for 24-bit 96 kHz. If the next song becomes loud later, the songs play gapless.
 
 ### CUE sheets
 

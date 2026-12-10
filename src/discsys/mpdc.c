@@ -142,11 +142,18 @@ void mpdc_apply_crossfade(void)
 
 	if (!c)
 		return;
-	if (!mpd_run_crossfade(c, s))
+	if (!mpd_run_crossfade(c, s)) {
 		mpdc_report("crossfade");
-	else if (s > 0 && (!mpd_send_command(c, "crossfade_skip_album", set_get_bool("play.crossfade_skip_album") ? "1" : "0", NULL) ||
-			   !mpd_response_finish(c)))
-		mpdc_report("crossfade_skip_album");
+		return;
+	}
+	if (s <= 0)
+		return;
+	if (!mpd_command_list_begin(c, false) ||
+	    !mpd_send_command(c, "crossfade_skip_album", set_get_bool("play.crossfade_skip_album") ? "1" : "0", NULL) ||
+	    !mpd_send_mixrampdb(c, (float)set_get_int("play.mixramp_db")) ||
+	    !mpd_send_mixrampdelay(c, set_get_bool("play.mixramp") ? 1.0f : 0.0f) || !mpd_command_list_end(c) ||
+	    !mpd_response_finish(c))
+		mpdc_report("crossfade options");
 }
 
 static void schedule_retry(void);

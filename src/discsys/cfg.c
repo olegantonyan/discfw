@@ -159,7 +159,7 @@ static void apply(const char *key)
 		mpdc_apply_order();
 	else if (!strcmp(key, "play.replaygain"))
 		mpdc_apply_replaygain();
-	else if (prefix(key, "play.crossfade"))
+	else if (prefix(key, "play.crossfade") || prefix(key, "play.mixramp"))
 		mpdc_apply_crossfade();
 	else if (!strcmp(key, "ui.brightness"))
 		screen_brightness_changed();
@@ -249,6 +249,7 @@ void cfg_schema(struct kvbuf *out, const char *pfx)
 		kv_str(&b, "page", d->page ? d->page : "");
 		kv_str(&b, "label", d->label ? d->label : "");
 		kv_str(&b, "unit", d->unit ? d->unit : "");
+		kv_str(&b, "needs", d->needs ? d->needs : "");
 		kv_int(&b, "min", d->min);
 		kv_int(&b, "max", d->max);
 		kv_int(&b, "step", d->step);

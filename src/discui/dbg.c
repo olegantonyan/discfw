@@ -508,8 +508,8 @@ static void reply_rows(struct lconn *c, int from, int n)
 		escape(r.text, text, sizeof(text));
 		escape(r.sub, sub, sizeof(sub));
 		escape(r.right, right, sizeof(right));
-		lc_printf(c, "= %d\t%s\t%s\t%s\t%s%s%s%s\n", i, text, sub, right, r.active ? "active," : "", r.dim ? "dim," : "",
-			  r.header ? "header," : "", r.swatch ? "swatch," : "");
+		lc_printf(c, "= %d\t%s\t%s\t%s\t%s%s%s%s%s\n", i, text, sub, right, r.active ? "active," : "", r.dim ? "dim," : "",
+			  r.header ? "header," : "", r.swatch ? "swatch," : "", r.disabled ? "disabled," : "");
 	}
 	lc_printf(c, "ok count=%d first=%d hold=%d\n", count, vlist_first(vl), vlist_has_hold(vl));
 }

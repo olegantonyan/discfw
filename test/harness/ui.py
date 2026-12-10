@@ -32,6 +32,10 @@ class Row:
     def active(self):
         return "active" in self.flags
 
+    @property
+    def disabled(self):
+        return "disabled" in self.flags
+
 
 @dataclass
 class Rows:

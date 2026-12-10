@@ -260,6 +260,14 @@ bool set_get_bool(const char *key)
 	return v && v[0] == '1';
 }
 
+bool set_needs_met(const struct set_def *d)
+{
+	for (; d && d->needs; d = set_lookup(d->needs))
+		if (!set_get_int(d->needs))
+			return false;
+	return true;
+}
+
 int set_get_enum(const char *key)
 {
 	const struct set_def *d = set_lookup(key);

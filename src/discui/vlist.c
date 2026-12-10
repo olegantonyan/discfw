@@ -53,6 +53,15 @@ static void row_click(lv_event_t *e)
 		r->vl->ops->click(r->vl->ctx, r->idx);
 }
 
+static lv_color_t text_color(const struct vrow *d)
+{
+	if (d->disabled)
+		return lv_color_hex(0x6a6a6a);
+	if (d->header || d->active)
+		return app.accent;
+	return d->dim ? lv_color_hex(0x8a8a8a) : lv_color_white();
+}
+
 static lv_label_long_mode_t text_mode(bool active)
 {
 	const char *m = set_get("ui.marquee");
@@ -163,7 +172,6 @@ static void build_row(struct vl *vl, struct row *r)
 	lv_obj_set_height(r->text, lv_font_get_line_height(app.font.m));
 	r->sub = mk_label(r->box, app.font.s);
 	lv_obj_set_height(r->sub, lv_font_get_line_height(app.font.s));
-	lv_obj_set_style_text_color(r->sub, lv_color_hex(0x9a9a9a), 0);
 	r->right = mk_label(r->obj, app.font.s);
 	lv_obj_set_style_text_color(r->right, lv_color_hex(0x9a9a9a), 0);
 	r->swatch = lv_obj_create(r->obj);
@@ -229,7 +237,9 @@ static void render(struct vl *vl, struct row *r, int idx, int width)
 	}
 	lv_obj_align(r->right, LV_ALIGN_RIGHT_MID, -edge, 0);
 	lv_label_set_text(r->text, d.text);
-	lv_obj_set_style_text_color(r->text, d.header || d.active ? app.accent : d.dim ? lv_color_hex(0x8a8a8a) : lv_color_white(), 0);
+	lv_obj_set_style_text_color(r->text, text_color(&d), 0);
+	lv_obj_set_style_text_color(r->sub, lv_color_hex(d.disabled ? 0x5a5a5a : 0x9a9a9a), 0);
+	lv_obj_set_state(r->obj, LV_STATE_DISABLED, d.disabled);
 	lv_obj_set_style_bg_color(r->obj, lv_color_hex(0x1c1c1c), 0);
 	lv_obj_set_style_bg_opa(r->obj, d.header ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
 	lv_label_set_text(r->sub, d.sub);

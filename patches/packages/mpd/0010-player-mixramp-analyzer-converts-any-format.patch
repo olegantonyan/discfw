@@ -1,0 +1,133 @@
+From: discfw
+Subject: [PATCH] player: MixRamp analyzer converts any audio format
+
+The "mixramp_analyzer" option analyzed only 44.1 kHz stereo float
+chunks and silently did nothing for every other format. Convert each
+chunk with PcmConvert (the configured resampler) to that format before
+analysis; mono becomes stereo. On a conversion error the result is
+empty, as before, and MPD falls back to plain cross-fading.
+
+The end of the current song is analyzed only over its last 20 s, as
+the start of the next one already is, so a large audio_buffer_size
+does not stall the player thread. The player logs how long each
+analysis took (debug level).
+---
+--- a/src/pcm/MixRampGlue.cxx
++++ b/src/pcm/MixRampGlue.cxx
+@@ -4,6 +4,7 @@
+ #include "MixRampGlue.hxx"
+ #include "MixRampAnalyzer.hxx"
+ #include "AudioFormat.hxx"
++#include "Convert.hxx"
+ #include "MusicPipe.hxx"
+ #include "MusicChunk.hxx"
+ #include "util/Compiler.h"
+@@ -67,24 +68,64 @@ ToString(const MixRampData &mr, FloatDuration total_time,
+ 	gcc_unreachable();
+ }
+ 
++static constexpr AudioFormat mixramp_format{
++	ReplayGainAnalyzer::SAMPLE_RATE,
++	SampleFormat::FLOAT,
++	ReplayGainAnalyzer::CHANNELS,
++};
++
++static constexpr std::chrono::seconds max_end_duration{20};
++
++static const MusicChunk *
++SkipToTail(const MusicChunk *chunk, const AudioFormat &audio_format) noexcept
++{
++	std::size_t size = 0;
++	for (const auto *i = chunk; i != nullptr; i = i->next.get())
++		size += i->length;
++
++	const std::size_t max_size = audio_format.TimeToSize(max_end_duration);
++	for (; chunk != nullptr && size > max_size; chunk = chunk->next.get())
++		size -= chunk->length;
++
++	return chunk;
++}
++
++static void
++Process(MixRampAnalyzer &a, std::span<const std::byte> src) noexcept
++{
++	a.Process(FromBytesStrict<const ReplayGainAnalyzer::Frame>(src));
++}
++
+ std::string
+ AnalyzeMixRamp(const MusicPipe &pipe, const AudioFormat &audio_format,
+ 	       MixRampDirection direction) noexcept
+-{
+-	if (audio_format.sample_rate != ReplayGainAnalyzer::SAMPLE_RATE ||
+-	    audio_format.channels != ReplayGainAnalyzer::CHANNELS ||
+-	    audio_format.format != SampleFormat::FLOAT)
+-		// TODO: auto-convert
+-		return {};
+-
++try {
+ 	const auto *chunk = pipe.Peek();
++	if (direction == MixRampDirection::END)
++		chunk = SkipToTail(chunk, audio_format);
+ 	if (chunk == nullptr)
+ 		return {};
+ 
+ 	MixRampAnalyzer a;
+-	do {
+-		a.Process(FromBytesStrict<const ReplayGainAnalyzer::Frame>({chunk->data, chunk->length}));
+-	} while ((chunk = chunk->next.get()) != nullptr);
++
++	if (audio_format == mixramp_format) {
++		do {
++			Process(a, {chunk->data, chunk->length});
++		} while ((chunk = chunk->next.get()) != nullptr);
++	} else {
++		PcmConvert convert{audio_format, mixramp_format};
++
++		do {
++			if (chunk->length > 0)
++				Process(a, convert.Convert({chunk->data, chunk->length}));
++		} while ((chunk = chunk->next.get()) != nullptr);
++
++		for (std::span<const std::byte> rest;
++		     !(rest = convert.Flush()).empty();)
++			Process(a, rest);
++	}
+ 
+ 	return ToString(a.GetResult(), a.GetTime(), direction);
++} catch (...) {
++	return {};
+ }
+--- a/src/pcm/MixRampGlue.hxx
++++ b/src/pcm/MixRampGlue.hxx
+@@ -12,7 +12,6 @@ enum class MixRampDirection {
+ 	START, END
+ };
+ 
+-[[gnu::pure]]
+ std::string
+ AnalyzeMixRamp(const MusicPipe &pipe, const AudioFormat &audio_format,
+ 	       MixRampDirection direction) noexcept;
+--- a/src/player/Thread.cxx
++++ b/src/player/Thread.cxx
+@@ -34,6 +34,7 @@
+ #include "thread/Name.hxx"
+ #include "Log.hxx"
+ 
++#include <chrono>
+ #include <exception>
+ #include <memory>
+ 
+@@ -510,7 +511,12 @@ Player::UnlockAnalyzeMixRamp(const MusicPipe &_pipe,
+ 			    MixRampDirection direction) noexcept
+ {
+ 	const ScopeUnlock unlock(pc.mutex);
+-	return AnalyzeMixRamp(_pipe, audio_format, direction);
++	const auto start = std::chrono::steady_clock::now();
++	auto s = AnalyzeMixRamp(_pipe, audio_format, direction);
++	FmtDebug(player_domain, "MixRamp {} analysis took {} ms",
++		 direction == MixRampDirection::START ? "start" : "end",
++		 std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
++	return s;
+ }
+ 
+ inline bool

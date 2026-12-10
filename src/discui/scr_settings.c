@@ -86,6 +86,8 @@ static const char *page_title(const char *id)
 			return pages[i].title;
 	if (!strcmp(id, "update"))
 		return "Update";
+	if (!strcmp(id, "crossfade"))
+		return "Crossfade";
 	if (!strncmp(id, "power.", 6)) {
 		snprintf(buf, sizeof(buf), "Profile: %s", profile_label(id + 6));
 		return buf;
@@ -216,12 +218,34 @@ static void add_kv(struct spage *p, const char *label, const char *value)
 	snprintf(r->sub, sizeof(r->sub), "%s", value);
 }
 
+static void crossfade_summary(char *out, size_t len)
+{
+	int s = set_get_int("play.crossfade");
+
+	if (!s)
+		snprintf(out, len, "Off");
+	else
+		snprintf(out, len, "%d s%s", s, set_get_bool("play.mixramp") ? " · MixRamp" : "");
+}
+
+static void add_page(struct spage *p, const char *page)
+{
+	struct srow *r = add(p, R_PAGE);
+
+	r->arg = page;
+	snprintf(r->text, sizeof(r->text), "%s", page_title(page));
+	if (!strcmp(page, "crossfade"))
+		crossfade_summary(r->sub, sizeof(r->sub));
+}
+
 static void add_settings(struct spage *p, const char *page)
 {
 	for (int i = 0; i < set_ndefs; i++)
 		if (!strcmp(set_defs[i].page, page)) {
 			struct srow *r = add(p, R_SET);
 			r->def = i;
+			if (!strcmp(set_defs[i].key, "play.replaygain"))
+				add_page(p, "crossfade");
 		}
 }
 
@@ -630,6 +654,7 @@ static void row(void *ctx, int idx, struct vrow *r)
 			r->swatch = true;
 			r->swatch_color = app.accent;
 		}
+		r->disabled = !set_needs_met(&set_defs[s->def]);
 		break;
 	case R_INFO:
 		snprintf(r->text, sizeof(r->text), "%s", s->text);
@@ -879,7 +904,12 @@ static void click(void *ctx, int idx)
 	char page[48];
 
 	if (s->kind == R_SET) {
-		edit_setting(&set_defs[s->def]);
+		if (set_needs_met(&set_defs[s->def]))
+			edit_setting(&set_defs[s->def]);
+		return;
+	}
+	if (s->kind == R_PAGE) {
+		nav_push(&scr_settings_page, (void *)s->arg);
 		return;
 	}
 	if (s->kind != R_ACTION)

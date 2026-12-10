@@ -1,7 +1,7 @@
 #include <disc/settings.h>
 
-#define B(k, d, pg, lb) { .key = k, .type = SET_BOOL, .def = d, .page = pg, .label = lb }
-#define I(k, d, lo, hi, st, pg, lb, un) { .key = k, .type = SET_INT, .def = d, .min = lo, .max = hi, .step = st, .page = pg, .label = lb, .unit = un }
+#define B(k, d, pg, lb, ...) { .key = k, .type = SET_BOOL, .def = d, .page = pg, .label = lb, __VA_ARGS__ }
+#define I(k, d, lo, hi, st, pg, lb, un, ...) { .key = k, .type = SET_INT, .def = d, .min = lo, .max = hi, .step = st, .page = pg, .label = lb, .unit = un, __VA_ARGS__ }
 #define E(k, d, ch, pg, lb) { .key = k, .type = SET_ENUM, .def = d, .choices = ch, .page = pg, .label = lb }
 #define S(k, d, pg, lb) { .key = k, .type = SET_STR, .def = d, .page = pg, .label = lb }
 
@@ -58,8 +58,10 @@ const struct set_def set_defs[] = {
 	B("play.recursive", "0", "playback", "Folder play includes subfolders"),
 	B("play.through_folders", "1", "playback", "Play through folders"),
 	E("play.replaygain", "off", "off=Off|track=Track|album=Album|auto=Auto", "playback", "ReplayGain"),
-	I("play.crossfade", "0", 0, 12, 1, "playback", "Crossfade", "s"),
-	B("play.crossfade_skip_album", "0", "playback", "Skip crossfade within albums"),
+	I("play.crossfade", "0", 0, 12, 1, "crossfade", "Crossfade", "s"),
+	B("play.crossfade_skip_album", "0", "crossfade", "Skip crossfade within albums", .needs = "play.crossfade"),
+	B("play.mixramp", "0", "crossfade", "MixRamp (overlap by loudness)", .needs = "play.crossfade"),
+	I("play.mixramp_db", "-17", -40, 0, 1, "crossfade", "MixRamp level", "dB", .needs = "play.mixramp"),
 	E("play.sleep_action", "pause", "pause=Pause|poweroff=Power off", "playback", "Sleep timer action"),
 	E("pl.group", "album", "none=No grouping|album=Album|folder=Folder|both=Album and folder", "playback",
 	  "Group playlist and queue by"),
