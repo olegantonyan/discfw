@@ -65,7 +65,7 @@ jobs:
           tags: ${{ env.HOSTTEST_IMAGE }}
           load: true
           cache-from: type=gha,scope=hosttest
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             dl/lvgl
