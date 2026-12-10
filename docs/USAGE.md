@@ -185,9 +185,6 @@ The player reads lyrics only from the microSD card. It does not use the internet
 - mDNS announces `snowsky-disk-XXXX.local` with the SSH, SFTP and MPD services. It also announces `_discfw._tcp` with the TXT records `model` and `version`. `version` is the release version, or the build time of a nightly build.
 - `avahi-browse -rt _discfw._tcp` lists all players on the network.
 - NTP sets the clock after each DHCP lease. `time.ntp` controls this. It is on by default.
-- From the PC over USB:
-  - `scripts/disc-wifi add "SSID"` adds a network. It asks for the password.
-  - `scripts/disc-wifi remove SSID | list | status | on | off`.
 - On the player: `discfw wifi status | scan | list | connect ssid=S [pass=P] [hidden=1] | forget ssid=S`.
 
 ## Firmware update over Wi-Fi
@@ -289,7 +286,6 @@ A change of `bt.sbc_quality` or `bt.ldac_quality` restarts Bluetooth.
 
 ### Commands
 
-- From the PC over USB: `scripts/disc-bt on | off | scan [SECS] | pair MAC | connect MAC | disconnect [MAC] | forget MAC | list | status`.
 - On the player: `discfw bt list | scan [SECS] | pair|connect|disconnect|forget MAC | codec MAC auto|SBC|AAC|aptX|aptX-HD|LDAC|Opus`.
 
 ## Modes

@@ -1,5 +1,5 @@
 //! Update a player that runs discfw: trial-boot the new image from /usr/data, then let its `discflash` write the
-//! NAND blocks that differ (the `disc-update` flow).
+//! NAND blocks that differ.
 
 use std::time::{Duration, Instant};
 

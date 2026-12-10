@@ -1,4 +1,4 @@
-//! One program at a time on the Disc: the same lock diskOS and `disc-flash` take.
+//! One program at a time on the Disc: the same lock the diskOS installer takes.
 
 use crate::{Error, Result};
 
@@ -9,7 +9,7 @@ pub struct Lock {
     handle: windows_sys::Win32::Foundation::HANDLE,
 }
 
-const BUSY: &str = "another flasher (discfw-flasher, disc-flash or the diskOS installer) is using the Disc";
+const BUSY: &str = "another flasher (discfw-flasher or the diskOS installer) is using the Disc";
 
 #[cfg(unix)]
 pub fn acquire() -> Result<Lock> {

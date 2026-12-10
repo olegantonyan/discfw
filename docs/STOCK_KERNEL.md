@@ -42,7 +42,7 @@ The image does not contain these files.
 - discfw has its own `wifi_bcm/config.txt` with `PM=2` and `mpc=1` (refer to [Other workarounds](#other-workarounds)). The `config.txt` of the recovery system has `PM=0`.
 - `bcmdhd` reads `config.txt` from the directory of its nvram path, `/lib/firmware/wifi_bcm/`, not from `/fiio`.
 - Settings → About shows a list of these parts (`usr/share/discfw/blobs.tsv`).
-- For `disc-flash stock`, `scripts/disc-stock-image` builds the stock root file system (`stock-rootfs-v257-96M.bin`) again from FiiO's official V2.57 update file: `https://fiio-firmware.fiio.net/DISC/SNOWSKY_DISC_update_20260909_v257.zip` (SHA-256 `2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf`).
+- For the stock restore, the flasher app builds the stock root file system again from FiiO's official V2.57 update file: `https://fiio-firmware.fiio.net/DISC/SNOWSKY_DISC_update_20260909_v257.zip` (SHA-256 `2bfad000609440bcbf492468e9e5f8f3d5e0bade797323431a15b5755688bfcf`).
 
 The kernel and the modules are GPL, but their source is not available from FiiO at this time. The open-source page of FiiO is `https://fiio.com/opensourcelicenses`. It has a written offer (`support@fiio.net`). The post-build check makes the build fail if the image contains a `.ko` file, or a firmware file other than `config.txt`.
 

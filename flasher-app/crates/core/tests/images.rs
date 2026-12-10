@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use discfw_flasher_core::image::{self, Flavor};
 use discfw_flasher_core::squashfs::{Kind, Squashfs};
-use discfw_flasher_core::{Reporter, stock};
+use discfw_flasher_core::{Reporter, cache, stock};
 
 fn os_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -40,25 +40,6 @@ fn discfw_image_checks() {
 }
 
 #[test]
-fn padded_image_is_the_same_image() {
-    let (Some(a), Some(b)) = (existing("output/images/rootfs.squashfs"), existing("output/images/disc-rootfs-96M.bin")) else { return };
-    let a = image::open(&a).unwrap();
-    let b = image::open(&b).unwrap();
-    assert_eq!(a.sha256, b.sha256);
-    assert_eq!(a.blocks(), b.blocks());
-    assert_eq!(b.file_len, 100_663_296);
-    assert_eq!(a.load_blocks().unwrap(), b.load_blocks().unwrap());
-}
-
-#[test]
-fn stock_image_is_recognised() {
-    let Some(p) = existing("output/images/stock-rootfs-v257-96M.bin") else { return };
-    let img = image::open(&p).unwrap();
-    assert_eq!(img.flavor, Flavor::Stock);
-    assert_eq!(img.blocks(), 615);
-}
-
-#[test]
 fn rejects_non_images() {
     let dir = std::env::temp_dir().join(format!("discfw-flasher-img-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -77,7 +58,8 @@ fn rejects_non_images() {
 
 #[test]
 fn stock_decrypts_from_fiio_zip() {
-    let Some(zip) = existing("dl/stock/SNOWSKY_DISC_update_20260909_v257.zip") else { return };
+    let cached = cache::dir().join(stock::ZIP_NAME);
+    let Some(zip) = existing(&format!("dl/stock/{}", stock::ZIP_NAME)).or_else(|| cached.is_file().then_some(cached)) else { return };
     if std::env::var_os("DISCFW_SLOW_TESTS").is_none() {
         eprintln!("skipped: set DISCFW_SLOW_TESTS=1 (decrypts 80 MB)");
         return;
@@ -86,5 +68,6 @@ fn stock_decrypts_from_fiio_zip() {
     let out = stock::build_from_zip(&zip, &dir, &Reporter::new(|_| {})).unwrap();
     let img = image::open(&out).unwrap();
     assert_eq!(img.flavor, Flavor::Stock);
+    assert_eq!(img.blocks(), 615);
     std::fs::remove_dir_all(&dir).unwrap();
 }

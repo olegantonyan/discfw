@@ -61,7 +61,7 @@ The writer works in short steps. Thus, the program shows the real progress and k
 
 ## Update
 
-The update works the same as `scripts/disc-update`. The flasher copies the image to the player. The player starts the
+The flasher copies the image to the player. The player starts the
 image one time from `/usr/data`. Then `discflash` writes only the blocks that changed. The player must be in Player
 mode, because USB DAC mode has no console. On Windows, the player must run a discfw image built on 2026-12-02 or later
 (USB class `0xef 02 01`).
@@ -108,4 +108,4 @@ scripts/make-icons                            # packaging/icon.svg → icon.png,
 ## License
 
 GPL-3.0-or-later. The window uses Slint under GPL-3.0. For the payloads, refer to `crates/core/payload/README.md`. The flasher uses the same lock file as
-diskOS and `disc-flash`. Thus, only 1 program at a time uses the player.
+diskOS. Thus, only 1 program at a time uses the player.

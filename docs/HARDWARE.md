@@ -45,8 +45,7 @@ For the partitions (`mtd0`…`mtd7`) and the parts that discfw writes, refer to 
   - A block is bad if byte 0 in the spare area of its first page is not FFh. The kernel reads this byte with ECC on.
   - The kernel keeps no bad-block table.
   - The flasher uses the same rule, so the kernel finds each image block at the position that it expects.
-- The mask-ROM writer of diskOS (`disc-flash`) writes 768 blocks (96 MiB) from the start of mtd2. The discfw squashfs is approximately 25 MiB, and the other blocks are padding.
-- The flasher app writes only the used blocks. It does not write a block that already holds the same data. `disc-update` writes only the blocks that are different.
+- The flasher app writes only the used blocks. It does not write a block that already holds the same data. `discflash` (the update over USB or over Wi-Fi) writes only the blocks that are different.
 
 ## Boot chain
 
@@ -55,7 +54,7 @@ For the partitions (`mtd0`…`mtd7`) and the parts that discfw writes, refer to 
 3. **Kernel** with a built-in device tree and this command line: `console=ttyS3,115200n8 quiet mem=128M@0x0 init=/linuxrc flashtype=nand root=/dev/mtdblock_bbt_ro2 rootfstype=squashfs ro`
 4. **`/linuxrc`** from mtd2 (the discfw script), then BusyBox init.
 
-FiiO signs its update files (ECDSA P-256). Thus the normal updater does not install a custom image. FiiO encrypts the content of the update files with a fixed key (AES-256-CBC, PBKDF2, password `fo123`). `scripts/disc-stock-image` and the stock restore of the flasher app use this key to decrypt the update files.
+FiiO signs its update files (ECDSA P-256). Thus the normal updater does not install a custom image. FiiO encrypts the content of the update files with a fixed key (AES-256-CBC, PBKDF2, password `fo123`). The stock restore of the flasher app uses this key to decrypt the update files.
 
 ## Mask-ROM mode and the power button
 

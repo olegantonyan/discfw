@@ -184,7 +184,7 @@ flowchart TD
     loader -. "mtd5 asks for recovery" .-> recovery["FiiO recovery system<br/>(mtd3, mtd4)"]
     loader --> kernel["FiiO Linux 4.4 kernel (mtd1)<br/>mounts the discfw image (mtd2)<br/>read-only as /"]
     kernel --> linuxrc["/linuxrc"]
-    linuxrc -. "trial image set<br/>by disc-update" .-> trial["boots the trial image<br/>from mtd7, 1 time"]
+    linuxrc -. "trial image set<br/>by an update" .-> trial["boots the trial image<br/>from mtd7, 1 time"]
     linuxrc --> init["BusyBox init"]
     trial --> init
     init --> rcs["Start scripts<br/>/etc/init.d/S*, in sequence"]
@@ -212,7 +212,7 @@ The kernel and the modules are GPL, but their source code is not available from 
 
 [diskOS](https://github.com/b0hemia/diskOS) is a different open project for the same player. Without diskOS, discfw is not possible. Thanks to the diskOS authors for:
 
-- The mask-ROM write chain: `usbboot`, the GPL SPL that starts the RAM, the NAND writer, and the V2.57 check before each write. The flasher app uses the SPL. The scripts (`scripts/disc-flash`) use all of the chain without changes.
+- The mask-ROM write chain: `usbboot`, the GPL SPL that starts the RAM, the NAND writer, and the V2.57 check before each write. The flasher app uses the SPL.
 - The list of official FiiO update files and their hashes, the first hardware notes, and the diskOS Dev image. This image gave the first root shell on this player.
 
 | | diskOS | discfw |
@@ -221,9 +221,9 @@ The kernel and the modules are GPL, but their source code is not available from 
 | Root file system | FiiO stock, with a small patch | its own, built from source code with Buildroot |
 | Player engine | FiiO's stock `mq_player` | MPD |
 | UI | new UI (replaces `mq_ui`) | new UI (`discui`) |
-| Writes | only `mtd2`, with the V2.57 check | the same, with its own writer (flasher app) or the diskOS writer (scripts) |
+| Writes | only `mtd2`, with the V2.57 check | the same, with its own writer (flasher app) |
 | Notable features | its own library database, AirPlay receiver, Cast and AirPlay sender, Last.fm, themes, signed app updates | MPD library, SSH and SFTP, MPD over the network, root shell, charge limit |
-| Installer | GUI and CLI for Linux, macOS, Windows | the same (flasher app); scripts for developers |
+| Installer | GUI and CLI for Linux, macOS, Windows | the same (flasher app) |
 
 The 2 projects keep FiiO's kernel and write only `mtd2`. Thus, you go back to the stock firmware in the same way from each of them. diskOS keeps as much of the stock system as possible, also FiiO's audio engine. discfw replaces all of the user space, also the audio engine. This gives control of latency and behavior, and features that the stock firmware cannot have.
 

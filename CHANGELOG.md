@@ -13,6 +13,7 @@
 
 - Build option `BR2_DISCFW_REPO` sets the GitHub repository for the About page, the update check and the flasher app. Updates over Wi-Fi can be turned off at build time (`BR2_PACKAGE_DISCFW_OTA`).
 - `discreset`, `reboot` and `poweroff` wait while a firmware write is in progress.
+- The PC scripts `disc-flash`, `disc-update`, `disc-stock-image`, `disc-wifi` and `disc-bt` are removed. Use the flasher app, and the UI or `discfw wifi` and `discfw bt` on the player.
 
 ## [1.0.0] - 8.12.2026
 

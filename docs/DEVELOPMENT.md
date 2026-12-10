@@ -16,7 +16,7 @@ src/discrtp/              discrtp (RTP receiver), unit tests
 board/disc/               rootfs overlay (init scripts, helpers), post-build and post-image scripts, ABI check
 patches/buildroot/        patches for Buildroot itself
 patches/packages/         patches for Buildroot packages (MPD, mdnsd, gesftpserver, shairport-sync, BlueZ, bluez-alsa, LVGL, glib, linux-headers, brcm-patchram-plus)
-scripts/                  PC tools: flash, USB shell, test without flashing, Wi-Fi, Bluetooth, PC build and tests
+scripts/                  PC tools: USB shell, test without flashing, PC build and tests
 scripts/device/           test scripts, installed on the player in /usr/libexec/discfw-test/
 test/                     PC UI tests (pytest): harness, scenario tests, crawler, monkey
 docker/Dockerfile         build image for scripts/docker-build
@@ -32,7 +32,7 @@ The player has 256 MiB of NAND flash memory in 8 partitions. Linux calls each pa
 |---|---|---|---|---|---|
 | `mtd0` | uboot | 2 MiB | FiiO's boot loader (SPL with the RAM settings) | first, at each boot | never written |
 | `mtd1` | kernel | 8 MiB | FiiO's Linux 4.4.94 kernel | normal boot | never written |
-| `mtd2` | rootfs | 128 MiB | root file system (squashfs, read-only) | normal boot | **the discfw image** (96 MiB written, approximately 25 MiB used) |
+| `mtd2` | rootfs | 128 MiB | root file system (squashfs, read-only) | normal boot | **the discfw image** (approximately 25 MiB) |
 | `mtd3` | kernel2 | 8 MiB | recovery kernel | recovery boot, when `mtd5` asks for it | never written |
 | `mtd4` | rootfs2 | 25 MiB | recovery root file system | recovery boot | never written |
 | `mtd5` | ota | 1 MiB | update state: the boot loader reads it to select a normal boot or a recovery boot | each boot | never written |
@@ -40,9 +40,9 @@ The player has 256 MiB of NAND flash memory in 8 partitions. Linux calls each pa
 | `mtd7` | userdata | 83 MiB | UBIFS, mounted at `/usr/data`: stock settings and discfw state | | only `/usr/data/discfw` |
 
 - `/dev/mtdblock_bbt_ro2` is a read-only view of `mtd2` that skips bad blocks. The kernel boots from it.
-- To write `mtd2`, use `scripts/disc-flash` or `scripts/disc-update`:
-  - `scripts/disc-flash` writes all 96 MiB in mask-ROM mode.
-  - `scripts/disc-update` writes only the changed blocks while discfw runs on the player. Refer to [Test without flashing](#test-without-flashing).
+- To write `mtd2`, use the flasher app (`flasher-app/`):
+  - `discfw-flasher install` writes the image in mask-ROM mode.
+  - `discfw-flasher update` writes only the changed blocks while discfw runs on the player. Refer to [Test without flashing](#test-without-flashing).
 - For NAND data (page size, block size, bad blocks), refer to [HARDWARE.md](HARDWARE.md#flash).
 
 ## Build
@@ -51,15 +51,14 @@ You must have:
 
 - A Linux PC (x86_64) with approximately 11 GB of free disk space.
 - The [Buildroot host tools](https://buildroot.org/downloads/manual/manual.html#requirement-mandatory), gcc 10 or newer and `curl`.
-- Python 3.9 or newer with `venv`, `libusb-1.0`, and the static C library for the USB flasher tool.
 
 On Debian or Ubuntu, install these packages:
 
 ```
-sudo apt install build-essential bc bzip2 cpio curl file git libusb-1.0-0 patch perl python3 python3-venv rsync unzip wget xz-utils
+sudo apt install build-essential bc bzip2 cpio curl file git patch perl python3 rsync unzip wget xz-utils
 ```
 
-On Fedora, also install `glibc-static`. On openSUSE, also install `glibc-devel-static`. If you have only Docker or Podman, refer to [Build in a container](#build-in-a-container).
+If you have only Docker or Podman, refer to [Build in a container](#build-in-a-container).
 
 ```
 git clone https://github.com/olegantonyan/discfw.git
@@ -76,8 +75,7 @@ The first build can take 1 hour. `make` downloads all the files that it uses:
 
 The build puts these files in `output/images/`:
 
-- `rootfs.squashfs`: the discfw image, for the flasher app and `disc-update`.
-- `disc-rootfs-96M.bin`: the same image, padded to 96 MiB, for `disc-flash`.
+- `rootfs.squashfs`: the discfw image, for the flasher app.
 - `sha256sums.txt`.
 
 The image contains no FiiO file. discfw loads the FiiO files at boot from the recovery partition of the player. Refer to [Blobs and stock firmware](../README.md#blobs-and-stock-firmware).
@@ -89,7 +87,9 @@ Details:
 - Buildroot does not track dependencies. If the configure options of a package change, run `make br-<pkg>-dirclean` before the rebuild.
 - ccache is on. The cache is `~/.buildroot-ccache`, and the container uses the same cache.
 - `board/disc/check-abi.sh` makes the build fail if an ELF file is not NaN2008 + FP64. `post-build.sh` makes the build fail if the image contains a `.ko` file or a radio firmware file.
-- `board/disc/post-image.sh` pads `rootfs.squashfs` to the fixed 96 MiB of the writer (`disc-rootfs-96M.bin`). It also writes `sha256sums.txt`.
+- `board/disc/post-image.sh` makes the build fail if `rootfs.squashfs` is larger than 96 MiB. It also writes `sha256sums.txt`.
+- `make flasher` builds the flasher app (`flasher-app/target/release/discfw-flasher`, Rust 1.95 or newer).
+- `make flash-full` and `make flash-update` build, then run `discfw-flasher install` or `discfw-flasher update` with `rootfs.squashfs`. They use the flasher from `make flasher` if it exists, else `discfw-flasher` from `PATH`. To use another flasher, set `FLASHER`.
 
 ### Forks
 
@@ -188,61 +188,6 @@ Each push to `master` makes a nightly build. Nightly builds have the newest chan
 - The Linux packages of the flasher app are in the nightly package repositories for [x86_64](https://repositories.omnipackage.org/discfw-flasher/nightly/install.html) and [aarch64](https://repositories.omnipackage.org/discfw-flasher/nightly-aarch64/install.html). Use them in place of the stable repositories.
 - To download the newest nightly image in the flasher app, select **Download the newest image from GitHub**, select **Nightly** and click **Download**.
 - In a terminal, use `--nightly` in place of the image file: `discfw-flasher install --nightly` or `discfw-flasher update --nightly`.
-
-## Flash with scripts
-
-The scripts are an alternative to the flasher app. Before you use them, do the build above. They use the mask-ROM USB mode of the SoC and the flasher of the [diskOS](https://github.com/b0hemia/diskOS) project. `scripts/disc-flash` downloads a fixed diskOS version into `dl/` and sets it up. You do not have to install diskOS.
-
-1. Do a check of the setup without the player:
-
-```
-scripts/disc-flash check
-```
-
-2. At the first run, the script asks you to install a udev rule. Install it. The rule lets your user access the player in mask-ROM mode:
-
-```
-sudo install -m 0644 dl/diskOS-*/udev/70-diskos-maskrom.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger
-```
-
-3. Start the write:
-
-```
-scripts/disc-flash rootfs
-```
-
-4. Put the player into **mask-ROM mode**:
-   1. Turn off the player.
-   2. Hold **Volume Down**.
-   3. Connect the USB cable.
-   4. After 3 seconds, release **Volume Down**. The screen stays black.
-5. Type `flash`. The write takes approximately 18 minutes. Do not disconnect the USB cable.
-6. When the script shows `flashed`, disconnect the USB cable.
-7. Hold **Power** for approximately 6 seconds. The player starts discfw.
-
-Before the diskOS writer writes, it makes sure that the kernel and the recovery system are FiiO V2.57. It writes only `mtd2`, skips bad blocks and reads back each block.
-
-If the result is unknown, it is possible that the player continues to write. Keep the player connected for 25 minutes. Before you try again, power off the player fully and put it into mask-ROM mode again.
-
-## Update with scripts
-
-```
-scripts/disc-update
-```
-
-You do not have to use mask-ROM mode. Only the USB cable is necessary. The script boots the new image one time. Then it writes only the changed blocks of `mtd2` and does a check of them. This takes 1–2 minutes. A write in mask-ROM mode takes approximately 20 minutes.
-
-If the script fails before the end, run `disc-update` again before you restart the player. Alternatively, use `disc-flash rootfs`. For more data, refer to [Test without flashing](#test-without-flashing).
-
-## Back to stock with scripts
-
-```
-scripts/disc-flash stock
-```
-
-Then do steps 4–7 of [Flash with scripts](#flash-with-scripts). The script writes FiiO's original V2.57 root file system (`output/images/stock-rootfs-v257-96M.bin`). If this file is not there, `disc-flash` first runs `scripts/disc-stock-image`. This script downloads FiiO's V2.57 update file (105 MB, `fiio-firmware.fiio.net`). It decrypts the file and does a check of its SHA-256.
-
-Your stock settings stay. The discfw folder `/usr/data/discfw` also stays, and the stock firmware ignores it.
 
 ## Design
 
@@ -481,7 +426,7 @@ Reason: the restart path of the kernel does not complete.
 
 If `/linuxrc` cannot boot the trial copy, it writes the failed step to the kernel log (`linuxrc: booting the NAND image: … failed`). If `boot/try` is still there on the NAND boot, the trial copy was not started: `ota nand-result` saves `dmesg` to `/usr/data/discfw/ota.log` and restarts the player once to try again. On a failed update, `ota.log` holds the kernel log of the NAND boot.
 
-`boot/.lock` makes sure that only one helper runs. `disc-tryboot`, `disc-update` and the flasher app refuse to start while the helper or `discflash` runs, and remove the OTA files.
+`boot/.lock` makes sure that only one helper runs. `disc-tryboot` and the flasher app refuse to start while the helper or `discflash` runs, and remove the OTA files.
 
 To test against a server on the PC, put its URL in `/run/ota.url` on the player, for example `http://192.168.1.10:8000`. The helper then accepts HTTP. The URL needs the paths `latest/download/` and `download/nightly/`.
 
@@ -603,14 +548,14 @@ For all these methods, the player must run discfw and be connected over USB.
 - **Single files:** run `make br-<pkg>-rebuild`, then `scripts/disc-hotpatch usr/bin/mpd usr/sbin/discd ...`. The script copies each file from `output/target` into RAM and bind-mounts it over the original. Then restart the daemon with `killall discd discsys discui mpd`. Init starts the daemons again. A restart of the player removes the change.
 - **Full image in the current system:** run `make && scripts/disc-tryimage`. The script copies `rootfs.squashfs` into RAM and mounts it. It binds its `/bin /sbin /lib /usr /etc /var` over the current directories and restarts the services. A restart of the player removes the change.
 - **Boot an image one time:** run `make && scripts/disc-tryboot`. The script stores `rootfs.squashfs` in `/usr/data/discfw/boot`, sets a one-time flag and restarts the player. `/linuxrc` loop-mounts the image. After that, the player boots the NAND image again.
-- **Write the NAND from discfw:** run `make && scripts/disc-update`.
-  - The script does a trial boot as above. Then `discflash` on the player writes only the `mtd2` blocks that are different.
+- **Write the NAND from discfw:** run `make flash-update`.
+  - The flasher app does a trial boot as above. Then `discflash` on the player writes only the `mtd2` blocks that are different.
   - `discflash` reads back all these blocks through `/dev/mtdblock_bbt_ro2`, the boot path of the kernel. If they are correct, it deletes the trial copy.
   - If `mtd2` is mounted (after a NAND boot), `discflash` does not write.
   - Blocks after the end of the image keep their old data. Squashfs never reads them.
   - `discflash -n FILE` counts the blocks that are different and writes nothing. `discflash -b` lists the bad blocks of `mtd2` as the kernel sees them. `discflash -p PROGRESS FILE` also writes its progress to the file `PROGRESS` after each block: the pass (`write` or `check`), the number of blocks done, and one character per block (`.` not done, `u` unchanged, `w` written).
-  - For the first installation, for the stock firmware, and if the player does not boot, use `disc-flash`.
-- **Check the NAND:** `scripts/disc-verify` reads back `mtd2` and compares each 128 KiB block with the image. `NODROP=1` does a check of the data that is already in the page cache.
+  - For the first installation, for the stock firmware, and if the player does not boot, use `discfw-flasher install` or `discfw-flasher restore-stock` in mask-ROM mode.
+- **Check the NAND:** `scripts/disc-verify [SQUASHFS]` reads back `mtd2` and compares each 128 KiB block with the image (default `output/images/rootfs.squashfs`). `NODROP=1` does a check of the data that is already in the page cache.
 - **Screenshot:** `scripts/disc-shot FILE.png`.
 - **Boot timeline:** `/run/boot.log` lists the start and the end of each init script, in seconds after the kernel starts. It also lists the first frame of discui.
 - **USB modes:** a mode change restarts the player. Thus do the tests of these modes from a trial boot. Before each mode change, set the trial boot again: run `touch /usr/data/discfw/boot/try`, then `discfw mode storage|usbdac|btrx|airplay|rtp|player`. USB DAC mode has no serial shell, so use SSH.
@@ -776,7 +721,7 @@ The rows for skip, memory and stability are from 2026-11-25, before the current 
 | MPD memory with a 54,501-song database and a 16k queue (2026-11-28) | 33–35 MB RSS |
 | Equalizer CPU (2026-11-27) | 10 filters: 2.1 % at 44.1 kHz, 18 % at 384 kHz. 30 filters: 4.9 % and 44 %. |
 | Bluetooth encoder, 48 kHz stereo, % of 1 core (2026-11-29) | LDAC 990 kbps 3.0 (fixed point 3.7), aptX HD 8.3, AAC 220 kbps 4.2 |
-| `disc-update`, 20.6 MB image (2026-11-29) | 155 of 158 blocks written and checked in 8.4 s. Unchanged image: 2.0 s. Copy into `/usr/data`: 1.6 MB/s. Full run: 55–103 s. |
+| USB update (the `disc-update` script, before the flasher app), 20.6 MB image (2026-11-29) | 155 of 158 blocks written and checked in 8.4 s. Unchanged image: 2.0 s. Copy into `/usr/data`: 1.6 MB/s. Full run: 55–103 s. |
 | Stability | rates 20 of 20, transport 8 of 8, skip bursts 60 of 60, load test without errors, no pops at start, stop, skip or power-off |
 
 ## Roadmap

@@ -8,8 +8,10 @@ OUT := $(TOP)/output
 DEFCONFIG := disc_defconfig
 BRMAKE := $(MAKE) -C $(BR) O=$(OUT) BR2_EXTERNAL=$(TOP)
 PATCHES := $(sort $(wildcard $(TOP)/patches/buildroot/*.patch))
+FLASHER_BIN := $(or $(CARGO_TARGET_DIR),$(TOP)/flasher-app/target)/release/discfw-flasher
+FLASHER ?= $(if $(wildcard $(FLASHER_BIN)),$(FLASHER_BIN),discfw-flasher)
 
-.PHONY: all defconfig menuconfig savedefconfig clean distclean flash-full flash-update
+.PHONY: all defconfig menuconfig savedefconfig clean distclean flasher flash-full flash-update
 all: $(OUT)/.config
 	$(BRMAKE)
 
@@ -41,8 +43,11 @@ distclean:
 br-%: $(OUT)/.config
 	$(BRMAKE) $*
 
+flasher:
+	cargo build --release --manifest-path $(TOP)/flasher-app/Cargo.toml
+
 flash-full: all
-	scripts/disc-flash rootfs
+	$(FLASHER) install $(OUT)/images/rootfs.squashfs
 
 flash-update: all
-	scripts/disc-update
+	$(FLASHER) update $(OUT)/images/rootfs.squashfs

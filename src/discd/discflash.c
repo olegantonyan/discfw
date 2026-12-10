@@ -19,7 +19,7 @@
 #define PAGE 2048
 #define TRIES 3
 #define LOCK "/run/discflash.lock"
-#define INCOMPLETE "the NAND rootfs is incomplete; write it again before rebooting (disc-update, or disc-flash rootfs)"
+#define INCOMPLETE "the NAND rootfs is incomplete; write it again before rebooting (discfw-flasher update, or discfw-flasher install)"
 
 static unsigned char src[BLOCK], got[BLOCK];
 static const char *progress_path;
