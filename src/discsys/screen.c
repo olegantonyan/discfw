@@ -132,7 +132,7 @@ void screen_reschedule(void)
 
 	stop(&dim_src);
 	stop(&off_src);
-	if (sys.screen == SCR_OFF || sys.shutting_down)
+	if (sys.screen == SCR_OFF || sys.shutting_down || ota_installing())
 		return;
 	if (dim > 0 && (off <= 0 || dim < off))
 		dim_src = g_timeout_add_seconds(dim, on_dim, NULL);

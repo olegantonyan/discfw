@@ -35,7 +35,7 @@ struct modal {
 
 static struct modal *modals[MAX_MODALS];
 static int n_modals;
-static lv_obj_t *toast, *volume, *vol_arc, *vol_label, *shutdown, *lowbat, *installing;
+static lv_obj_t *toast, *volume, *vol_arc, *vol_label, *shutdown, *lowbat;
 static lv_timer_t *toast_timer, *volume_timer;
 static unsigned toasts;
 
@@ -204,7 +204,7 @@ void ui_volume_overlay(void)
 	}
 }
 
-static lv_obj_t *fullscreen_overlay(void)
+lv_obj_t *ui_fullscreen_overlay(void)
 {
 	lv_obj_t *o = lv_obj_create(lv_layer_top());
 
@@ -218,7 +218,7 @@ static lv_obj_t *fullscreen_overlay(void)
 void ui_shutdown_overlay(bool reboot)
 {
 	if (!shutdown) {
-		shutdown = fullscreen_overlay();
+		shutdown = ui_fullscreen_overlay();
 		lv_obj_t *l = ui_label(shutdown, app.font.l, reboot ? "Restarting…" : "Powering off…");
 		lv_obj_center(l);
 	}
@@ -234,7 +234,7 @@ void lowbat_update(void)
 		return;
 	}
 	if (!lowbat) {
-		lowbat = fullscreen_overlay();
+		lowbat = ui_fullscreen_overlay();
 		lv_obj_set_style_bg_opa(lowbat, LV_OPA_80, 0);
 		lv_obj_t *l = ui_label(lowbat, app.font.l, "");
 		lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
@@ -243,25 +243,6 @@ void lowbat_update(void)
 	lv_label_set_text_fmt(lv_obj_get_child(lowbat, 0), LV_SYMBOL_BATTERY_EMPTY "\nBattery empty\nPowering off in %d s\n\nConnect a charger", app.sys.lowbat);
 	lv_obj_set_hidden(lowbat, false);
 	lv_obj_move_foreground(lowbat);
-}
-
-void ota_overlay_update(void)
-{
-	bool on = !strcmp(app.sys.ota.state, "installing");
-
-	if (!on) {
-		if (installing)
-			lv_obj_set_hidden(installing, true);
-		return;
-	}
-	if (!installing) {
-		installing = fullscreen_overlay();
-		lv_obj_t *l = ui_label(installing, app.font.l, "Installing update\nDon't turn off the player");
-		lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-		lv_obj_center(l);
-	}
-	lv_obj_set_hidden(installing, false);
-	lv_obj_move_foreground(installing);
 }
 
 bool ui_modal_active(void)

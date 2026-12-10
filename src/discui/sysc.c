@@ -164,6 +164,12 @@ static void parse_ota(const char *line)
 	app.sys.ota.size = kv_get_int(line, "otasize", 0);
 	app.sys.ota.pct = kv_get_int(line, "otapct", 0);
 	app.sys.ota.need = kv_get_int(line, "otaneed", 0);
+	kv_get(line, "otaphase", app.sys.ota.phase, sizeof(app.sys.ota.phase));
+	kv_get(line, "otamap", app.sys.ota.map, sizeof(app.sys.ota.map));
+	app.sys.ota.blocks = kv_get_int(line, "otablocks", 0);
+	app.sys.ota.done = kv_get_int(line, "otadone", 0);
+	app.sys.ota.dur = kv_get_int(line, "otadur", 0);
+	app.sys.ota.left = kv_get_int(line, "otaleft", 0);
 	ota_overlay_update();
 }
 

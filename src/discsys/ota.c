@@ -30,11 +30,41 @@ static struct {
 	size_t len;
 } o = { .fd = -1 };
 
+static struct {
+	char step[128], blocks[2048];
+	gint64 since;
+	guint poll_src;
+} inst;
+
 static const char *release_file(void)
 {
 	const char *p = getenv("DISC_RELEASE");
 
 	return p && *p ? p : "/etc/discfw-release";
+}
+
+static void install_fields(struct kvbuf *b)
+{
+	char phase[16] = "", pass[16] = "", map[2048] = "";
+	long done = 0, secs = 0, left = 0, blocks = 0;
+
+	if (o.st == O_INSTALLING) {
+		sscanf(inst.step, "%15s", phase);
+		blocks = kv_get_int(inst.step, "blocks", 0);
+		secs = kv_get_int(inst.step, "secs", 0);
+		left = MAX(0, secs * 1000 - (now_ms() - inst.since));
+		if (sscanf(inst.blocks, "%15s %ld %2047s", pass, &done, map) == 3) {
+			blocks = (long)strlen(map);
+			if (!strcmp(phase, "write"))
+				snprintf(phase, sizeof(phase), "%s", pass);
+		}
+	}
+	kv_str(b, "otaphase", phase);
+	kv_int(b, "otablocks", blocks);
+	kv_int(b, "otadur", secs * 1000);
+	kv_int(b, "otaleft", left);
+	kv_int(b, "otadone", done);
+	kv_str(b, "otamap", map);
 }
 
 void ota_fields(struct kvbuf *b)
@@ -49,6 +79,7 @@ void ota_fields(struct kvbuf *b)
 	kv_int(b, "otapct", o.pct);
 	kv_str(b, "otaerr", o.st == O_ERROR ? o.err : "");
 	kv_str(b, "otaneed", o.need);
+	install_fields(b);
 }
 
 static void announce(void)
@@ -63,8 +94,51 @@ static void announce(void)
 
 static void set_state(enum state st)
 {
+	bool was_installing = o.st == O_INSTALLING;
+
 	o.st = st;
+	if (was_installing && st != O_INSTALLING)
+		screen_reschedule();
 	announce();
+}
+
+static bool read_small(const char *path, char *buf, size_t len)
+{
+	FILE *f = fopen(path, "r");
+	size_t n = 0;
+
+	if (f) {
+		n = fread(buf, 1, len - 1, f);
+		fclose(f);
+	}
+	buf[n] = 0;
+	buf[strcspn(buf, "\n")] = 0;
+	return f != NULL;
+}
+
+static gboolean poll_install(gpointer data)
+{
+	char step[sizeof(inst.step)], blocks[sizeof(inst.blocks)];
+	bool changed = false;
+
+	(void)data;
+	if (o.st != O_INSTALLING) {
+		inst.poll_src = 0;
+		return G_SOURCE_REMOVE;
+	}
+	if (read_small(disc_run_path("ota.installing"), step, sizeof(step)) && strcmp(step, inst.step)) {
+		snprintf(inst.step, sizeof(inst.step), "%s", step);
+		inst.since = now_ms();
+		changed = true;
+	}
+	read_small(disc_run_path("ota.blocks"), blocks, sizeof(blocks));
+	if (strcmp(blocks, inst.blocks)) {
+		snprintf(inst.blocks, sizeof(inst.blocks), "%s", blocks);
+		changed = true;
+	}
+	if (changed)
+		announce();
+	return G_SOURCE_CONTINUE;
 }
 
 static void fail(const char *kind)
@@ -407,4 +481,9 @@ void ota_init(void)
 	o.st = access(disc_run_path("ota.installing"), F_OK) ? O_IDLE : O_INSTALLING;
 	snprintf(o.channel, sizeof(o.channel), "%s", set_get("ota.channel"));
 	read_result();
+	if (o.st == O_INSTALLING) {
+		poll_install(NULL);
+		inst.poll_src = g_timeout_add(250, poll_install, NULL);
+		screen_reschedule();
+	}
 }

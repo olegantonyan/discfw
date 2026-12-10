@@ -104,8 +104,26 @@ def row(ui, label):
     raise KeyError(f"no row {label!r} in {ui.rows().texts()}")
 
 
+WARNING = "Don't turn off the player"
+
+
 def overlay(ui):
-    return [t for t in ui.texts("top") if t.startswith("Installing update")]
+    texts = ui.texts("top")
+    return texts if WARNING in texts else None
+
+
+def percent(ui):
+    for t in overlay(ui) or []:
+        if t.endswith(" %"):
+            return int(t[:-2])
+    return None
+
+
+def put(stack, name, text):
+    path = os.path.join(stack.run, name)
+    with open(path + ".new", "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
 
 
 def open_update(ui):
@@ -323,6 +341,53 @@ def test_result_toast_after_restart(ota_stack, kind, toast):
     stack.ui.wait(lambda s: s["toast"] == toast, what=f"toast {toast!r}")
     assert not os.path.exists(os.path.join(stack.data, "ota.result"))
     assert stack.sys.state()["ota"] == ("error" if kind == "write" else "idle")
+
+
+def test_installing_shows_each_step(ota_stack):
+    stack = ota_stack(files={"run/ota.installing": "start blocks=40\n"})
+    ui, dsys = stack.ui, stack.sys
+    ui.wait(lambda s: overlay(ui), what="the installing overlay")
+    assert "Installing update" in overlay(ui) and not any(t.endswith(" %") for t in overlay(ui))
+    st = dsys.state()
+    assert (st["otaphase"], st["otablocks"], st["otamap"]) == ("start", "40", "")
+    ui.shot("start")
+
+    for profile in ("performance", "balanced", "saver"):
+        dsys.set(f"power.{profile}.dim_s", "1")
+    put(stack, "ota.installing", "test blocks=40 secs=4\n")
+    ui.wait(lambda s: "Trying the new version" in (overlay(ui) or []), what="the test step")
+    assert 0 < int(dsys.state()["otaleft"]) <= 4000
+    ui.wait(lambda s: 35 <= (percent(ui) or 0) < 70, what="the test half done", timeout=6)
+    ui.shot("test")
+    mark = stack.watch.mark()
+    time.sleep(2.5)
+    assert dsys.state()["screen"] == "on"
+    assert percent(ui) == 70
+
+    put(stack, "ota.installing", "write blocks=40\n")
+    ui.wait(lambda s: "70 %" in (overlay(ui) or []), what="the write step before the first block")
+    put(stack, "ota.blocks", "write 20 " + "uuwwu" * 4 + "." * 20 + "\n")
+    ui.wait(lambda s: "82 %" in (overlay(ui) or []), what="half the blocks written")
+    st = dsys.state()
+    assert (st["otaphase"], st["otadone"], st["otablocks"]) == ("write", "20", "40")
+    assert "Installing update" in overlay(ui)
+    ui.shot("write")
+
+    put(stack, "ota.blocks", "check 30 " + "uuwwu" * 8 + "\n")
+    ui.wait(lambda s: "Checking the update" in (overlay(ui) or []) and "98 %" in overlay(ui), what="the check step")
+    ui.shot("check")
+
+    put(stack, "ota.installing", "restart blocks=40\n")
+    ui.wait(lambda s: "Restarting" in (overlay(ui) or []), what="the restart step")
+    assert not any(t.endswith(" %") for t in overlay(ui))
+    ui.shot("restart")
+
+    os.unlink(os.path.join(stack.run, "ota.installing"))
+    dsys.cmd("ota", "result")
+    wait_ota(dsys, "idle")
+    ui.wait(lambda s: not overlay(ui), what="the overlay closed")
+    assert dsys.state()["otaphase"] == ""
+    stack.watch.wait("screen", lambda kv: kv["state"] == "dim", since=mark, timeout=8)
 
 
 def test_installing_blocks_power_off(ota_stack):

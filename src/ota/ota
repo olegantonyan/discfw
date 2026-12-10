@@ -14,6 +14,7 @@ fail() { echo "error kind=$1${2:+ $2}"; exit 1; }
 size_of() { set -- $(ls -ln "$1" 2>/dev/null); echo "${5:-0}"; }
 sha_of() { set -- $(nice -n 10 sha256sum "$1" 2>/dev/null); echo "$1"; }
 marker() { sed -n "s/^$1 //p" $B/ota 2>/dev/null; }
+phase() { echo "$1 blocks=$((($(size_of $B/rootfs.sqfs) + 131071) / 131072))${2:+ $2}" > $R/ota.installing.new && mv $R/ota.installing.new $R/ota.installing; }
 
 TEST=
 [ -s $R/ota.url ] && TEST=1
@@ -206,12 +207,13 @@ healthy() {
 	done
 	alive || return 1
 	sys=$(pidof discsys) ui=$(pidof discui) n=$(crashes)
+	phase test secs=30
 	sleep 30
 	alive && [ "$(pidof discsys)" = "$sys" ] && [ "$(pidof discui)" = "$ui" ] && [ "$(crashes)" = "$n" ]
 }
 
 reboot_now() {
-	rm -f $R/ota.installing
+	phase restart
 	sync
 	/sbin/reboot
 	sleep 30
@@ -253,10 +255,12 @@ cmd_finish() {
 		rm -f $B/try $B/rootfs.sqfs $B/ota
 		reboot_now
 	fi
+	phase write
 	while :; do
 		touch $B/try
 		sync
-		out=$(/usr/sbin/discflash $B/rootfs.sqfs 2>&1)
+		rm -f $R/ota.blocks
+		out=$(/usr/sbin/discflash -p $R/ota.blocks $B/rootfs.sqfs 2>&1)
 		rc=$?
 		log "discflash: rc=$rc $(echo "$out" | tail -n 1)"
 		[ $rc = 0 ] && break
@@ -303,12 +307,12 @@ cmd_boot() {
 	rm -f $B/ota.part $B/ota.new
 	[ -e $B/ota ] || exit 0
 	if on_our_trial; then
-		touch $R/ota.installing
+		phase start
 		setsid "$0" finish < /dev/null > /dev/null 2>&1 &
 	elif [ -n "$(root_loop)" ]; then
 		rm -f $B/ota
 	else
-		[ -e $B/try ] && touch $R/ota.installing
+		[ -e $B/try ] && phase start
 		setsid "$0" nand-result < /dev/null > /dev/null 2>&1 &
 	fi
 }

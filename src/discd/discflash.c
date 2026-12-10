@@ -22,6 +22,24 @@
 #define INCOMPLETE "the NAND rootfs is incomplete; write it again before rebooting (disc-update, or disc-flash rootfs)"
 
 static unsigned char src[BLOCK], got[BLOCK];
+static const char *progress_path;
+static char *progress_map;
+
+static void progress(const char *pass, unsigned done)
+{
+	char tmp[256];
+	FILE *f;
+
+	if (!progress_path)
+		return;
+	snprintf(tmp, sizeof(tmp), "%s.new", progress_path);
+	f = fopen(tmp, "w");
+	if (!f)
+		return;
+	fprintf(f, "%s %u %s\n", pass, done, progress_map);
+	if (fclose(f) || rename(tmp, progress_path))
+		unlink(tmp);
+}
 
 static void die(const char *fmt, ...)
 {
@@ -155,8 +173,8 @@ static int list_bad(void)
 
 int main(int argc, char **argv)
 {
-	int dry = argc == 3 && !strcmp(argv[1], "-n");
-	const char *path = argv[argc - 1];
+	int dry = 0, opt;
+	const char *path;
 	char bdev_path[64], mtd_path[64];
 	struct mtd_info_user info;
 	struct timespec t0, t1;
@@ -170,10 +188,19 @@ int main(int argc, char **argv)
 		return list_bad();
 	if (argc == 2 && !strcmp(argv[1], "-w"))
 		return flock(lock_fd(), LOCK_SH) ? 1 : 0;
-	if (argc != 2 + dry) {
-		fprintf(stderr, "usage: discflash [-n] SQUASHFS | discflash -b | discflash -w (wait for a running write)\n");
+	while ((opt = getopt(argc, argv, "np:")) != -1) {
+		if (opt == 'n')
+			dry = 1;
+		else if (opt == 'p')
+			progress_path = optarg;
+		else
+			optind = argc + 1;
+	}
+	if (optind != argc - 1) {
+		fprintf(stderr, "usage: discflash [-n] [-p PROGRESS] SQUASHFS | discflash -b | discflash -w (wait for a running write)\n");
 		return 2;
 	}
+	path = argv[optind];
 	lock_or_die(dry ? LOCK_SH : LOCK_EX);
 	num = find_mtd("rootfs");
 	if (num < 0)
@@ -201,6 +228,11 @@ int main(int argc, char **argv)
 	if (memcmp(sb, "hsqs", 4) || used < sizeof(sb) || used > (uint64_t)st.st_size)
 		die("%s is not a squashfs image", path);
 	n = (unsigned)((st.st_size + BLOCK - 1) / BLOCK);
+	progress_map = malloc(n + 1);
+	if (!progress_map)
+		die("out of memory");
+	memset(progress_map, '.', n);
+	progress_map[n] = 0;
 
 	total = info.size / BLOCK;
 	good = malloc(total * sizeof(*good));
@@ -230,6 +262,7 @@ int main(int argc, char **argv)
 		sigprocmask(SIG_BLOCK, &hold, NULL);
 	}
 	clock_gettime(CLOCK_MONOTONIC, &t0);
+	progress("write", 0);
 	for (unsigned i = 0; i < n; i++, p++) {
 		load(img, st.st_size, i);
 		for (;;) {
@@ -241,10 +274,12 @@ int main(int argc, char **argv)
 			off = (off_t)good[p] * BLOCK;
 			if (matches(mtd, off, 1)) {
 				same++;
+				progress_map[i] = 'u';
 				break;
 			}
 			if (dry || !program(mtd, off)) {
 				written++;
+				progress_map[i] = 'w';
 				break;
 			}
 			bad = off;
@@ -254,16 +289,19 @@ int main(int argc, char **argv)
 			newbad++;
 			p++;
 		}
+		progress("write", i + 1);
 	}
 	if (!dry) {
 		if (ioctl(bdev, BLKFLSBUF, 0))
 			die("%s: cannot drop its cache: %s", bdev_path, strerror(errno));
 		for (unsigned i = 0; i < n; i++) {
+			progress("check", i);
 			load(img, st.st_size, i);
 			if (full_pread(bdev, got, BLOCK, (off_t)i * BLOCK) || memcmp(got, src, BLOCK))
 				die("block %u reads back wrong through %s%s", i, bdev_path,
 				    newbad ? " (it may still map the new bad blocks the old way: reboot, then disc-verify)" : "");
 		}
+		progress("check", n);
 	}
 	clock_gettime(CLOCK_MONOTONIC, &t1);
 	printf("rootfs: %u blocks, %u %s, %u unchanged, %u newly bad, %.1f s\n", n, written, dry ? "differ" : "written",

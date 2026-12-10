@@ -205,8 +205,11 @@ The player can download and install new versions from GitHub. It sends no reques
 Then:
 
 1. The player downloads the image (approximately 26 MB) to `/usr/data/discfw/boot` and checks its SHA-256.
-2. The player restarts into the new version. It shows "Installing update". Do not turn off the player.
-3. When the new version operates correctly, it writes itself to the flash memory. Then the player restarts again and shows "Updated to …".
+2. The player restarts into the new version. It shows a disc and the progress in percent. Do not turn off the player. The screen stays on until the end.
+   - **Trying the new version**: the new version operates for 30 seconds. A dot moves around the disc.
+   - **Installing update**: the new version writes itself to the flash memory. Each part of the disc is a part of the firmware. Parts that changed show in the accent color. Parts that did not change show in gray.
+   - **Checking the update**: the player reads all the parts again. Each part becomes brighter after the check.
+3. The player restarts again and shows "Updated to …".
 
 If the new version does not start in 5 minutes, the watchdog restarts the player into the old version, and the player shows "Update failed". If the battery goes below 40 % before the write, the player stops the update. If the write fails 3 times, the player continues to start the new version from `/usr/data`; write it with the flasher app.
 

@@ -79,9 +79,9 @@ struct sysstate {
 		int rate, bits;
 	} rtp;
 	struct {
-		char state[16], label[96], err[16];
+		char state[16], label[96], err[16], phase[16], map[2048];
 		long size;
-		int pct, need;
+		int pct, need, blocks, done, dur, left;
 	} ota;
 	int sleep_left;
 	bool powered;

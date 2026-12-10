@@ -41,6 +41,7 @@ const char *ui_out_symbol(void);
 void ui_shutdown_overlay(bool reboot);
 void lowbat_update(void);
 void ota_overlay_update(void);
+lv_obj_t *ui_fullscreen_overlay(void);
 
 typedef void (*ui_pick_cb)(int idx, void *ctx);
 void ui_menu(const char *title, const char *const *items, int n, ui_pick_cb cb, void *ctx);

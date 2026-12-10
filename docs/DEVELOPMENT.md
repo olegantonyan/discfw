@@ -608,7 +608,7 @@ For all these methods, the player must run discfw and be connected over USB.
   - `discflash` reads back all these blocks through `/dev/mtdblock_bbt_ro2`, the boot path of the kernel. If they are correct, it deletes the trial copy.
   - If `mtd2` is mounted (after a NAND boot), `discflash` does not write.
   - Blocks after the end of the image keep their old data. Squashfs never reads them.
-  - `discflash -n FILE` counts the blocks that are different and writes nothing. `discflash -b` lists the bad blocks of `mtd2` as the kernel sees them.
+  - `discflash -n FILE` counts the blocks that are different and writes nothing. `discflash -b` lists the bad blocks of `mtd2` as the kernel sees them. `discflash -p PROGRESS FILE` also writes its progress to the file `PROGRESS` after each block: the pass (`write` or `check`), the number of blocks done, and one character per block (`.` not done, `u` unchanged, `w` written).
   - For the first installation, for the stock firmware, and if the player does not boot, use `disc-flash`.
 - **Check the NAND:** `scripts/disc-verify` reads back `mtd2` and compares each 128 KiB block with the image. `NODROP=1` does a check of the data that is already in the page cache.
 - **Screenshot:** `scripts/disc-shot FILE.png`.
