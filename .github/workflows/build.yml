@@ -167,7 +167,7 @@ jobs:
           image=$(ls discfw-*.squashfs)
           sha256sum -- discfw-* > sha256sums.txt
           cat > notes.md <<EOF
-          Built from ${GITHUB_SHA} on every push to master.
+          Built from ${GITHUB_SHA} on every push to master. What's new: [CHANGELOG.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/CHANGELOG.md).
 
           - \`${image}\`: the discfw image.
           - \`discfw-flasher-*\`: the flasher app for macOS and Windows.
