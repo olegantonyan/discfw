@@ -134,7 +134,7 @@ jobs:
           path: ~/.buildroot-ccache
           key: firmware-ccache-${{ github.run_id }}
           restore-keys: firmware-ccache-
-      - run: mkdir -p ~/.buildroot-ccache && echo 'max_size = 500M' > ~/.buildroot-ccache/ccache.conf
+      - run: mkdir -p ~/.buildroot-ccache && echo 'max_size = 1G' > ~/.buildroot-ccache/ccache.conf
       - run: scripts/docker-build
       - name: ccache stats
         run: scripts/docker-build sh -c 'output/host/bin/ccache -sv && output/host/bin/ccache -z'
