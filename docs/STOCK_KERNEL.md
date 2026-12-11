@@ -6,7 +6,7 @@ discfw runs on the Linux 4.4.94 kernel of FiiO firmware V2.57 (`xImage`, SHA-256
 
 - The kernel is `4.4.94 SMP PREEMPT`, HZ = 100, built with the Ingenic toolchain (gcc 7.2). Module vermagic: `4.4.94 SMP preempt mod_unload MIPS32_R2 32BIT`. The modules have no module versions.
 - The kernel has no swap, no kexec, no initrd, no IPv6, no cpufreq and no cpuidle. Because there is no swap, zram is not possible.
-- Built-in drivers: squashfs (LZO), UBIFS, FiiO's exFAT driver, vfat, configfs USB gadget (ACM, mass storage, UAC2), USB host with `snd-usb-audio`, Bluetooth (`btbcm`, `hci_uart`), `cfg80211`.
+- Built-in drivers: squashfs (LZO), UBIFS, FiiO's exFAT driver, vfat, configfs USB gadget (ACM, mass storage, UAC2), USB host with hubs, HID, `usb-storage` and `snd-usb-audio` ([USB host](#usb-host)), ext4, XFS, NTFS, FUSE, Bluetooth (`btbcm`, `hci_uart`), `cfg80211`.
 - CPU clock: user space can change the CPCCR divider through `/dev/mem`. The kernel time uses the separate 24 MHz OST, so the change does not affect it. But a lower clock does not decrease the battery current.
   - We measured on battery, with Wi-Fi on and the screen off. The current was the same at all clocks from 200 to 1200 MHz, idle and during playback.
   - discfw keeps the CPU at 1.2 GHz.
@@ -182,6 +182,36 @@ The kernel has a full Type-C and PD stack, with sysfs files in `/sys/bus/i2c/dev
   - All rates play correctly.
   - At 768 kHz: approximately 3 % CPU and 8,000 `otg` interrupts per second.
   - Battery current: approximately 250 mA idle with the external USB DAC powered, 340 mA during playback, 100 mA after the boost goes off.
+- The kernel also has the drivers for USB hubs, keyboards, mice and USB storage. discfw does not use these devices at this time.
+
+| Devices | Built-in drivers |
+|---|---|
+| Hubs | `hub`. The DWC2 driver has transaction translator support. Thus low-speed and full-speed devices operate behind a high-speed hub. |
+| Keyboards, mice | `usbhid`, `hid-generic`, `hiddev`, `hidraw`, `evdev`. There are no vendor HID drivers, no `mousedev`, no `joydev` and no `uinput`. |
+| Storage | `usb-storage` (Bulk-Only, CB, UFI) and SCSI disk. There is no UAS. Thus a UAS device uses Bulk-Only. |
+| File systems | ext4, XFS, vfat, exFAT (FiiO's driver), NTFS, FUSE |
+| Audio | `snd-usb-audio`, USB MIDI |
+
+- The kernel has no driver for these devices:
+  - USB serial adapters (FTDI, CP210x, CH341, PL2303) and CDC ACM devices.
+  - USB network adapters (`usbnet`, RNDIS, CDC Ethernet).
+  - Bluetooth adapters (`btusb`), UVC cameras, USB Wi-Fi adapters and printers.
+- We did a test with a bus-powered GenesysLogic hub (05e3:0610, 4 ports). We connected 3 devices to the hub:
+  - Low-speed keyboard (1a2c:0b2a): the key events arrived on `/dev/input/event*`. The Caps Lock LED operated. Thus the kernel can also send reports to the keyboard.
+  - Full-speed mouse (30fa:1140): the movement, the wheel and 5 buttons arrived.
+  - 8 TB SATA SSD in an ASMedia enclosure (174c:55aa): `sda`. Its ext4 partition mounted read-only. A sequential read gave approximately 35 MB/s.
+  - The devices enumerated 1–1.5 s after the role change. The disk was ready after approximately 3 s.
+  - Battery current with the 3 devices and the screen on: approximately 264 mA.
+- discd keeps the host role only if a USB audio interface (class 01) appears in 2 s. Thus a hub, a keyboard, a mouse or a disk alone gets no host role and no 5 V output.
+  - A hub with a USB DAC on it operates.
+  - In one test, discd turned off the port 1.5 s after the hub enumerated. At that time, no device behind the hub was enumerated.
+- After discd refuses a device, it does not change the role or the 5 V output until you disconnect the device. To use the device without discd:
+  1. Send `_IO('I',0x2c)` to `/dev/sgm41513`. This turns on the 5 V output.
+  2. Write `host` to the role file.
+  3. To stop, disconnect the device. discd then turns off the 5 V output.
+- **Trap:** a USB keyboard also connects to the VT keyboard handler and to the SysRq handler. `kernel.sysrq` is 1.
+  - Ctrl+Alt+Del starts `/sbin/reboot` through `inittab`.
+  - Alt+SysRq+B starts the restart path of the kernel immediately. This path leaves the player dark ([Reboot](#reboot-watchdog-reset)). We did not do a test of this.
 
 ## SD card and SDIO
 
