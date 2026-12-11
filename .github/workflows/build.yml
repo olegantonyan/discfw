@@ -136,6 +136,8 @@ jobs:
           restore-keys: firmware-ccache-
       - run: mkdir -p ~/.buildroot-ccache && echo 'max_size = 500M' > ~/.buildroot-ccache/ccache.conf
       - run: scripts/docker-build
+      - name: ccache stats
+        run: scripts/docker-build sh -c 'output/host/bin/ccache -sv && output/host/bin/ccache -z'
       - name: name the image
         run: |
           read -r _ stamp commit release _ < output/target/etc/discfw-release
