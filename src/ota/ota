@@ -12,13 +12,13 @@ REQUIRED="linuxrc sbin/init etc/inittab etc/discfw-release usr/sbin/discflash us
 set -f
 
 log() { logger -t ota "$*" 2>/dev/null; }
-fail() { echo "error kind=$1${2:+ $2}"; exit 1; }
+fail() { ${ON_FAIL:-:}; echo "error kind=$1${2:+ $2}"; exit 1; }
 size_of() { set -- $(ls -ln "$1" 2>/dev/null); echo "${5:-0}"; }
 sha_of() { set -- $(nice -n 10 sha256sum "$1" 2>/dev/null); echo "$1"; }
 marker() { sed -n "s/^$1 //p" $B/ota 2>/dev/null; }
 phase() { echo "$1 blocks=$((($(size_of $B/rootfs.sqfs) + 131071) / 131072))${2:+ $2}" > $R/ota.installing.new && mv $R/ota.installing.new $R/ota.installing; }
 
-TEST=
+TEST= ON_FAIL=
 [ -s $R/ota.url ] && TEST=1
 
 base_url() {
@@ -172,6 +172,7 @@ cmd_download() {
 	[ "$SHA" = "$2" ] || fail changed
 	trap cleanup_download EXIT
 	trap 'exit 1' INT TERM
+	ON_FAIL=cleanup_download
 	rm -f $B/ota.part $B/ota.new $B/ota $B/try $B/rootfs.sqfs $B/rootfs.sqfs.new
 	avail=$(df -k $S | awk 'END { print $(NF - 2) }')
 	need=$((SIZE / 1024 + 2048))
@@ -215,6 +216,7 @@ cmd_download() {
 	touch $B/try
 	sync
 	trap - EXIT
+	ON_FAIL=
 	log "armed $(release_line)"
 	echo ready
 }
