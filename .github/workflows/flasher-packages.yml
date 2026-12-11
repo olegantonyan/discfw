@@ -13,7 +13,7 @@ env:
 
 jobs:
   distros:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     outputs:
       distros: ${{ steps.list.outputs.distros }}
     defaults:
@@ -35,7 +35,7 @@ jobs:
         exclude:
           - { arch: aarch64, distro: arch }
           - { arch: aarch64, distro: manjaro }
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-26.04-arm' || 'ubuntu-latest' }}
     concurrency:
       group: flasher-packages-${{ matrix.arch }}-${{ matrix.distro }}
       cancel-in-progress: false

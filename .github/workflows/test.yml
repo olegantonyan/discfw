@@ -37,22 +37,22 @@ env:
 
 jobs:
   flasher:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: flasher-app
     steps:
       - uses: actions/checkout@v7
-      - run: rustup update stable && rustup default stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends cargo-1.97 && echo /usr/lib/rust-1.97/bin >> "$GITHUB_PATH"
       - run: cargo test -p discfw-flasher-core --locked
       - run: make -C writer test
 
   image:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
         with:
           context: patches/packages/mpd
           file: docker/hosttest.Dockerfile
@@ -62,7 +62,7 @@ jobs:
 
   test:
     needs: image
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'schedule' && 90 || 40 }}
     strategy:
       fail-fast: false
@@ -70,8 +70,8 @@ jobs:
         part: [unit-shell, ui, crawl]
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
         with:
           context: patches/packages/mpd
           file: docker/hosttest.Dockerfile
