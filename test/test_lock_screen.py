@@ -1,8 +1,15 @@
+import math
+import re
+
 import pytest
 
 pytestmark = pytest.mark.ui
 
 HINT = "swipe up"
+CLOCK = re.compile(r"^\d\d:\d\d")
+DATE = re.compile(r"^[A-Z][a-z]+day, \d\d ")
+DAWN = "Alpha Band/First Light/01 Dawn.flac"
+SHOWN = {"lock.enabled": "1", "lock.unsynced": "show"}
 
 
 def lock_shown(ui):
@@ -28,6 +35,27 @@ def sleep_screen(stack, ui, dsys):
 def wake(ui):
     ui.wake()
     return ui.wait(lambda s: s["screen"] == 1, what="screen on")
+
+
+def lock_now(stack, ui, dsys):
+    mark = stack.watch.mark()
+    dsys.cmd("action", "lock")
+    stack.watch.wait("screen", lambda kv: kv["state"] == "off", since=mark)
+    ui.wait(lambda s: s["screen"] == 0, what="screen off in the UI")
+    assert wake(ui)["locked"] == 1
+
+
+def lock_texts(ui, pattern):
+    return [t for t in ui.texts("top") if pattern.match(t)]
+
+
+def date_y(ui):
+    [y] = [int(m[1]) for line in ui.dump("top") if (m := re.search(r" \d+,(\d+) .* text=[A-Z][a-z]+day, ", line))]
+    return y
+
+
+def inside_round_screen(y, s, corner=12):
+    return all(math.hypot(s / 2 - corner, abs(e - 180) - corner) + corner <= 180 for e in (y, y + s))
 
 
 @pytest.mark.stack(settings={"lock.enabled": "1"})
@@ -120,3 +148,31 @@ def test_touch_wakes_dimmed_screen(stack, ui, dsys):
     ui.tapt("Library")
     stack.watch.wait("screen", lambda kv: kv["state"] == "on", since=mark)
     assert dsys.state()["screen"] == "on"
+
+
+@pytest.mark.stack(settings={**SHOWN, "lock.time": "0"})
+def test_hidden_time_moves_date_up(stack, ui, dsys):
+    lock_now(stack, ui, dsys)
+    assert lock_texts(ui, CLOCK) == []
+    assert date_y(ui) == 54
+    dsys.set("lock.time", "1")
+    ui.wait(lambda s: lock_texts(ui, CLOCK), what="clock shown")
+    assert date_y(ui) > 130
+
+
+@pytest.mark.stack(settings={**SHOWN, "lock.cover": "1"})
+def test_cover_fills_space_of_hidden_rows(stack, ui, dsys, mpd):
+    mpd.cmd(f'add "{DAWN}"')
+    mpd.cmd("play 0")
+    ui.wait(lambda s: s["cover"] == 1, what="cover loaded")
+    lock_now(stack, ui, dsys)
+    st = ui.wait(lambda s: s["lockcov"] > 0, what="cover on the lock screen")
+    sizes = [(st["lockcovy"], st["lockcov"])]
+    ui.shot("lock-all-rows")
+    for key in ("lock.time", "lock.date", "lock.battery", "lock.song"):
+        dsys.set(key, "0")
+        st = ui.wait(lambda s: s["lockcov"] > sizes[-1][1], what=f"cover larger without {key}")
+        sizes.append((st["lockcovy"], st["lockcov"]))
+        ui.shot(f"lock-no-{key}")
+    assert abs(sizes[0][0] - 166) <= 1 and abs(sizes[0][1] - 96) <= 1, sizes
+    assert all(inside_round_screen(y, s) for y, s in sizes), sizes

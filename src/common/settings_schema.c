@@ -41,6 +41,7 @@ const struct set_def set_defs[] = {
 	B("lock.enabled", "1", "lock", "Lock screen"),
 	B("lock.song", "1", "lock", "Show song"),
 	B("lock.cover", "0", "lock", "Show cover"),
+	B("lock.time", "1", "lock", "Show time"),
 	B("lock.date", "1", "lock", "Show date"),
 	B("lock.battery", "1", "lock", "Show battery"),
 	E("lock.unsynced", "mark", "hide=Hide|mark=Show, marked|show=Show", "lock", "Time before clock sync"),

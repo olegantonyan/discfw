@@ -103,6 +103,7 @@ void shade_lift(int dy, bool released);
 bool shade_is_open(void);
 void shade_close(void);
 void lock_update(void);
+int lock_cover_px(int *y);
 void lock_init(void);
 void shade_init(void);
 void status_set_visible(bool on);

@@ -3,6 +3,7 @@
 ### Added
 
 - Option to lock the buttons (off by default). When the screen is locked, the Play button and the volume buttons do not operate.
+- Lock screen: option to hide the time. When the time, the date, the battery or the song is hidden, the cover is larger.
 - Crossfade: Settings → Playback → Crossfade (off by default). An option to skip crossfade on the next track of the same album (off by default). The options on the Crossfade page become available when Crossfade is on.
 - MixRamp (off by default, on the Crossfade page): the player measures the end and the start of the two songs and starts the next song where the songs are quiet. MixRamp level sets the loudness where the songs meet.
 - Firmware update over Wi-Fi: Settings → About → Version. Select the Stable or Nightly channel, then check for updates. The player downloads the new version, restarts, writes it and restarts again. If the new version does not start, the player goes back to the old one.

@@ -196,6 +196,12 @@ static void reply_state(struct lconn *c)
 	kv_int(&b, "jack", app.sys.jack);
 	kv_int(&b, "cover", cover_current() != NULL);
 	{
+		int y, s = lock_cover_px(&y);
+
+		kv_int(&b, "lockcov", s);
+		kv_int(&b, "lockcovy", y);
+	}
+	{
 		const struct lyr_found *l = lyrics_current();
 		kv_int(&b, "lyrics", l ? l->l.n : lyrics_pending() ? -2 : -1);
 		kv_int(&b, "synced", l && l->l.synced);
