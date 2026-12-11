@@ -12,6 +12,8 @@ NIGHTLY = "discfw 2026-12-07T21:14:03Z 583c056\nbuildroot 2026.02.3\nversion 1.0
 STABLE = "discfw 2026-12-07T21:14:03Z 583c056 1.0.1\nbuildroot 2026.02.3\nversion 1.0.1\n"
 IMAGE = b"hsqs" + hashlib.sha256(b"discfw").digest() * (3 * 1024 * 1024 // 32)
 LOW_BATTERY = "Charge above 40 % or connect USB"
+NOTES = "## [1.0.2] - 10.12.2026\n\n### Added\n\n- Shiny `thing`\n"
+NOTES_PATH = "/raw/def5678/CHANGELOG.md"
 
 
 class Server:
@@ -47,13 +49,15 @@ class Server:
         self.url = f"http://127.0.0.1:{self.httpd.server_port}"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
-    def publish(self, channel, built="2026-12-10T10:00:00Z", commit="def5678", version="1.0.2", image=IMAGE, sha=None):
+    def publish(self, channel, built="2026-12-10T10:00:00Z", commit="def5678", version="1.0.2", image=IMAGE, sha=None, notes=None):
         base = "/latest/download" if channel == "stable" else "/download/nightly"
         name = f"discfw-{version or built[:10].replace('-', '') + '-' + commit}.squashfs"
         self.files[f"{base}/{name}"] = image
         sha = sha or hashlib.sha256(image).hexdigest()
         self.files[f"{base}/ota.txt"] = (f"name={name} sha256={sha} size={len(image)} built={built} commit={commit} "
                                          f"version={version}\n").encode()
+        if notes is not None:
+            self.files[f"/raw/{commit}/CHANGELOG.md"] = notes.encode()
         return sha
 
     def close(self):
@@ -174,10 +178,100 @@ def test_check_offers_install_and_marks_version_row(ota_stack, server):
     ui.tapt("Cancel")
     assert ui.state()["modal"] == 0
     assert row(ui, "Install 1.0.2 · def5678").sub == "3 MB"
+    assert "What's new" not in ui.rows().texts()
+    assert stack.sys.state()["otanotes"] == "0"
     ui.back()
     version = row(ui, "Version")
     assert (version.sub, version.active) == ("Update available: 1.0.2 · def5678", True)
-    assert server.log == ["/latest/download/ota.txt"]
+    assert server.log == ["/latest/download/ota.txt", NOTES_PATH]
+
+
+def open_notes(ui, tap):
+    tap()
+    ui.wait(lambda s: s["nav"].endswith(">changelog"), what="the offered changelog")
+    texts = ui.texts()
+    assert texts[texts.index("What's new"):][:5] == ["What's new", "[1.0.2] - 10.12.2026", "Added", "•", "Shiny thing"]
+
+
+def test_whats_new_before_install(ota_stack, server):
+    server.publish("stable", notes=NOTES)
+    stack = ota_stack()
+    ui = stack.ui
+    open_update(ui)
+    ui.tap_row("Check for updates")
+    st = ui.wait_modal("confirm")
+    assert st["modalt"] == "Install 1.0.2 · def5678? The player restarts."
+    assert {"Cancel", "Install", "What's new"} <= set(ui.texts("top"))
+    assert stack.sys.state()["otanotes"] == "1"
+    with open(os.path.join(stack.run, "ota.changelog.md")) as f:
+        assert f.read() == NOTES
+    ui.shot("install dialog")
+    open_notes(ui, lambda: ui.tapt("What's new"))
+    ui.shot("whats new")
+    ui.back()
+    assert ui.state()["page"] == "update"
+    assert ui.rows().texts() == ["Installed", "Changelog", "Channel", "Install 1.0.2 · def5678", "What's new"]
+    ui.shot("update page")
+    open_notes(ui, lambda: ui.tap_row("What's new"))
+    ui.back()
+    ui.tap_row("Install 1.0.2 · def5678")
+    ui.wait_modal("confirm")
+    ui.tapt("Cancel")
+    assert (ui.state()["modal"], ui.state()["nav"].endswith(">changelog")) == (0, False)
+    ui.tap_row("Install 1.0.2 · def5678")
+    ui.wait_modal("confirm")
+    ui.tapt("Install")
+    wait_ota(stack.sys, "ready", timeout=30)
+    assert server.log == ["/latest/download/ota.txt", NOTES_PATH, "/latest/download/ota.txt", "/latest/download/discfw-1.0.2.squashfs"]
+
+
+@pytest.mark.parametrize("channel, offer, question", [
+    ("stable", {}, "Install 1.0.2 · def5678?\nThe player restarts."),
+    ("nightly", {"version": "", "built": "2026-12-11T17:37:03Z", "commit": "0ac1d3a"},
+     "Install 2026-12-11\n17:37 UTC · 0ac1d3a?\nThe player restarts."),
+])
+def test_install_question_breaks_only_at_spaces(ota_stack, server, channel, offer, question):
+    server.publish(channel, **offer)
+    ui = ota_stack(settings={"ota.channel": channel}).ui
+    open_update(ui)
+    ui.tap_row("Check for updates")
+    ui.wait_modal("confirm")
+    assert question in ui.texts("top")
+    ui.shot(f"question {channel}")
+
+
+@pytest.mark.parametrize("commit, want", [("583c056", "current"), ("abc1234-dirty", "available")])
+def test_no_changelog_request_for_installed_or_local_build(ota_stack, server, commit, want):
+    server.publish("nightly", version="", built="2026-12-09T08:47:32Z", commit=commit, notes=NOTES)
+    dsys = ota_stack(discui=False, settings={"ota.channel": "nightly"}).sys
+    dsys.cmd("ota", "check")
+    st = wait_ota(dsys, "current", "available")
+    assert (st["ota"], st["otanotes"]) == (want, "0")
+    assert server.log == ["/download/nightly/ota.txt"]
+
+
+def test_changelog_follows_the_last_check(ota_stack, server):
+    server.publish("stable", notes=NOTES)
+    stack = ota_stack(discui=False)
+    dsys, path = stack.sys, os.path.join(stack.run, "ota.changelog.md")
+    dsys.cmd("ota", "check")
+    assert wait_ota(dsys, "available")["otanotes"] == "1"
+    dsys.set("ota.channel", "nightly")
+    assert wait_ota(dsys, "idle")["otanotes"] == "0"
+    dsys.set("ota.channel", "stable")
+    server.publish("stable", commit="fed4321")
+    dsys.cmd("ota", "check")
+    st = wait_ota(dsys, "available")
+    assert (st["otalabel"], st["otanotes"]) == ("1.0.2 · fed4321", "0")
+    assert not os.path.exists(path)
+
+
+def test_oversized_changelog_is_dropped(ota_stack, server):
+    server.publish("stable", notes="x" * 300000)
+    stack = ota_stack(discui=False)
+    stack.sys.cmd("ota", "check")
+    assert wait_ota(stack.sys, "available")["otanotes"] == "0"
+    assert not [f for f in os.listdir(stack.run) if f.startswith("ota.changelog")]
 
 
 @pytest.mark.parametrize("publish, status", [(True, "Up to date"), (False, "Not available yet; try again later")])
@@ -209,7 +303,7 @@ def test_channel_change_clears_result(ota_stack, server):
     st = wait_ota(stack.sys, "idle")
     assert st["otalabel"] == ""
     time.sleep(0.3)
-    assert server.log == ["/latest/download/ota.txt"]
+    assert server.log == ["/latest/download/ota.txt", NOTES_PATH]
 
 
 def test_install_arms_trial_boot(ota_stack, server):
@@ -232,7 +326,7 @@ def test_install_arms_trial_boot(ota_stack, server):
     assert os.path.exists(boot(stack, "try"))
     assert not os.path.exists(boot(stack, "ota.part")) and not os.path.exists(boot(stack, "ota.new"))
     until(lambda: "Restarting to install…" in ui.rows().texts(), "the restarting row")
-    assert server.log == ["/latest/download/ota.txt", "/latest/download/ota.txt", "/latest/download/discfw-1.0.2.squashfs"]
+    assert server.log == ["/latest/download/ota.txt", NOTES_PATH, "/latest/download/ota.txt", "/latest/download/discfw-1.0.2.squashfs"]
 
 
 @pytest.mark.parametrize("cap, state, vbus, allowed", [(40, "battery", "none", False), (41, "battery", "none", True),

@@ -170,12 +170,12 @@ static void bullet(lv_obj_t *box, const char *text)
 
 static lv_obj_t *changelog_create(void *arg)
 {
-	lv_obj_t *scr = ui_screen("Changelog", NULL), *box = ui_text_box(scr), *l;
-	FILE *f = fopen(disc_share_path("CHANGELOG.md"), "r");
+	bool offered = arg && !strcmp(arg, "update");
+	lv_obj_t *scr = ui_screen(offered ? "What's new" : "Changelog", NULL), *box = ui_text_box(scr), *l;
+	FILE *f = fopen(offered ? disc_run_path("ota.changelog.md") : disc_share_path("CHANGELOG.md"), "r");
 	struct md_block *v = NULL;
 	int n = 0;
 
-	(void)arg;
 	if (f) {
 		n = md_read(f, &v);
 		fclose(f);

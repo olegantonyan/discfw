@@ -49,6 +49,7 @@ void ui_pick(const char *title, const char *const *items, int n, int selected, u
 void ui_pick_swatches(const char *title, const char *const *items, const lv_color_t *swatches, int n, int selected, ui_pick_cb cb, void *ctx);
 void ui_confirm(const char *text, const char *yes, void (*cb)(void *ctx), void *ctx);
 void ui_choice(const char *text, const char *a, const char *b, ui_pick_cb cb, void *ctx);
+void ui_confirm_more(const char *text, const char *yes, const char *more, ui_pick_cb cb, void *ctx);
 void ui_text_input(const char *title, const char *initial, bool secret, void (*cb)(const char *text, void *ctx), void *ctx);
 void ui_number_input(const char *title, int val, int min, int max, int step, const char *unit, void (*cb)(int v, void *ctx), void *ctx);
 void ui_datetime_input(const char *title, time_t t, void (*cb)(time_t t, void *ctx), void *ctx);

@@ -82,6 +82,7 @@ struct sysstate {
 		char state[16], label[96], err[16], phase[16], map[2048];
 		long size;
 		int pct, need, blocks, done, dur, left;
+		bool notes;
 	} ota;
 	int sleep_left;
 	bool powered;

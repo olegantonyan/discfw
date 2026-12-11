@@ -162,6 +162,7 @@ static void parse_ota(const char *line)
 	kv_get(line, "otalabel", app.sys.ota.label, sizeof(app.sys.ota.label));
 	kv_get(line, "otaerr", app.sys.ota.err, sizeof(app.sys.ota.err));
 	app.sys.ota.size = kv_get_int(line, "otasize", 0);
+	app.sys.ota.notes = kv_get_int(line, "otanotes", 0);
 	app.sys.ota.pct = kv_get_int(line, "otapct", 0);
 	app.sys.ota.need = kv_get_int(line, "otaneed", 0);
 	kv_get(line, "otaphase", app.sys.ota.phase, sizeof(app.sys.ota.phase));

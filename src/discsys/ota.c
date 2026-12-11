@@ -21,6 +21,7 @@ static struct {
 	char err[16], need[8], channel[16], sha[72];
 	int pct;
 	long size;
+	bool notes;
 	struct disc_build offer;
 	char toast[160];
 	GPid pid;
@@ -75,6 +76,7 @@ void ota_fields(struct kvbuf *b)
 		release_label(&o.offer, label, sizeof(label));
 	kv_str(b, "ota", state_names[o.st]);
 	kv_str(b, "otalabel", label);
+	kv_int(b, "otanotes", label[0] && o.notes);
 	kv_int(b, "otasize", o.size);
 	kv_int(b, "otapct", o.pct);
 	kv_str(b, "otaerr", o.st == O_ERROR ? o.err : "");
@@ -171,6 +173,7 @@ static void on_release(const char *line)
 	kv_get(line, "sha256", sha, sizeof(sha));
 	snprintf(o.sha, sizeof(o.sha), "%s", sha);
 	o.size = kv_get_int(line, "size", 0);
+	o.notes = kv_get_int(line, "notes", 0);
 	if (!release_read(release_file(), &have))
 		logmsg(LOG_WARNING, "ota: cannot read %s", release_file());
 	set_state(ota_is_newer(o.channel, &have, &o.offer) ? O_AVAILABLE : O_CURRENT);
@@ -347,6 +350,7 @@ static void check(void)
 	snprintf(o.channel, sizeof(o.channel), "%s", set_get("ota.channel"));
 	o.need[0] = 0;
 	o.pct = 0;
+	o.notes = false;
 	if (!online()) {
 		fail("nolink");
 		return;
@@ -416,6 +420,7 @@ void ota_channel_changed(void)
 		return;
 	stop_job();
 	o.size = o.pct = 0;
+	o.notes = false;
 	memset(&o.offer, 0, sizeof(o.offer));
 	set_state(O_IDLE);
 }

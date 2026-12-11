@@ -5,7 +5,9 @@ R=${DISC_RUN_DIR:-/run}
 B=$S/boot
 CONF=${DISC_SHARE_DIR:-/usr/share/discfw}/ota.conf
 MNT=$R/ota.mnt
+NOTES=$R/ota.changelog.md
 MAX=100663296
+NOTES_MAX=262144
 REQUIRED="linuxrc sbin/init etc/inittab etc/discfw-release usr/sbin/discflash usr/sbin/discreset usr/libexec/discfw/ota etc/init.d/S99ota"
 set -f
 
@@ -27,6 +29,14 @@ base_url() {
 	fi
 }
 
+raw_url() {
+	if [ -n "$TEST" ]; then
+		echo "$(cat $R/ota.url)/raw"
+	else
+		sed -n 's/^raw=//p' "$CONF"
+	fi
+}
+
 wait_clock() {
 	[ -n "$TEST" ] || [ -e $R/time.synced ] || ! pidof ntpd > /dev/null && return
 	i=0
@@ -36,7 +46,7 @@ wait_clock() {
 get() {
 	proto="--proto =https --proto-redir =https"
 	[ -n "$TEST" ] && proto=
-	CODE=$(nice -n 10 curl -4 -sSL $proto --max-redirs 5 --connect-timeout 15 --speed-limit 2048 --speed-time 30 ${3:+-C -} -w '%{http_code}' -o "$2" "$1" 2> $R/ota.curl)
+	CODE=$(nice -n 10 curl -4 -sSL $proto --max-redirs 5 --connect-timeout 15 --speed-limit 2048 --speed-time 30 ${3:+-C -} ${LIMIT:+--max-filesize $LIMIT} -w '%{http_code}' -o "$2" "$1" 2> $R/ota.curl)
 	rc=$?
 	echo "$CODE" > $R/ota.code
 	[ $rc = 0 ] && case $CODE in 2??) return 0 ;; esac
@@ -121,11 +131,30 @@ notify() {
 	until discfw ota result > /dev/null 2>&1 || [ $i -ge 60 ]; do sleep 1; i=$((i + 1)); done
 }
 
+installed_commit() {
+	set -- $(head -n 1 "${DISC_RELEASE:-/etc/discfw-release}" 2> /dev/null)
+	echo "${3%-dirty}"
+}
+
+fetch_notes() {
+	raw=$(raw_url)
+	[ -n "$raw" ] && [ "$COMMIT" = "${COMMIT%-dirty}" ] && [ "$COMMIT" != "$(installed_commit)" ] || return 1
+	LIMIT=$NOTES_MAX
+	get "$raw/$COMMIT/CHANGELOG.md" $NOTES.part && mv $NOTES.part $NOTES
+	rc=$?
+	LIMIT=
+	rm -f $NOTES.part
+	return $rc
+}
+
 cmd_fetch() {
 	URL=$(base_url)
 	[ -n "$URL" ] || fail off
+	rm -f $NOTES $NOTES.part
 	manifest "$1"
-	echo "release name=$NAME sha256=$SHA size=$SIZE built=$BUILT commit=$COMMIT version=$VERSION"
+	notes=0
+	fetch_notes && notes=1
+	echo "release name=$NAME sha256=$SHA size=$SIZE built=$BUILT commit=$COMMIT version=$VERSION notes=$notes"
 }
 
 cleanup_download() {

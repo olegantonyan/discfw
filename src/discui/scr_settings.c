@@ -43,7 +43,7 @@ enum kind { R_SET, R_ACTION, R_INFO, R_PAGE, R_KV, R_HEADER };
 enum action {
 	A_SCAN, A_RESCAN, A_LIB_RESET, A_STORAGE, A_USBDAC, A_REBOOT, A_POWEROFF, A_RESET_UI, A_RESET_SETTINGS, A_ZONE, A_PROFILE,
 	A_SLEEP, A_WIFI, A_BT, A_EQ, A_SETTIME, A_BTRX, A_AIRPLAY, A_RTP, A_SOURCE, A_LICENSE, A_BLOBS, A_OSS, A_UPDATE, A_OTA,
-	A_CHANGELOG
+	A_CHANGELOG, A_NOTES
 };
 
 struct srow {
@@ -565,6 +565,8 @@ static void update_rows(struct spage *p)
 	} else {
 		add_action(p, A_OTA, "Check for updates", NULL);
 	}
+	if (app.sys.ota.notes && strcmp(st, "ready"))
+		add_action(p, A_NOTES, "What's new", NULL);
 	if (status[0])
 		add_info(p, status);
 }
@@ -843,6 +845,14 @@ static void ota_cancel(void *ctx)
 	sysc_send("ota cancel");
 }
 
+static void ota_picked(int idx, void *ctx)
+{
+	if (idx == 1)
+		ota_install(ctx);
+	else if (idx == 2)
+		nav_push(&scr_changelog, "update");
+}
+
 static void ota_confirm(void)
 {
 	char text[160];
@@ -852,7 +862,7 @@ static void ota_confirm(void)
 		return;
 	}
 	snprintf(text, sizeof(text), "Install %s? The player restarts.", app.sys.ota.label);
-	ui_confirm(text, "Install", ota_install, NULL);
+	ui_confirm_more(text, "Install", app.sys.ota.notes ? "What's new" : NULL, ota_picked, NULL);
 }
 
 static void ota_tap(void)
@@ -994,6 +1004,9 @@ static void click(void *ctx, int idx)
 		break;
 	case A_CHANGELOG:
 		nav_push(&scr_changelog, NULL);
+		break;
+	case A_NOTES:
+		nav_push(&scr_changelog, "update");
 		break;
 	}
 }

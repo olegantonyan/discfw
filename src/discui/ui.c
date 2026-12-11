@@ -445,20 +445,36 @@ static void btn_result(lv_event_t *e)
 	modal_finish(m, (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target_obj(e)));
 }
 
+static int text_width(const lv_font_t *f, const char *s)
+{
+	lv_point_t p;
+
+	lv_text_get_size(&p, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+	return p.x;
+}
+
+static int button_width(const char *a, const char *b)
+{
+	return LV_MAX(110, LV_MAX(text_width(app.font.m, a), text_width(app.font.m, b)) + 32);
+}
+
+static void dialog_button(struct modal *m, const char *text, int result, int w, int x, int y, bool grey)
+{
+	lv_obj_t *b = ui_text_button(m->root, text, btn_result, m);
+
+	lv_obj_set_user_data(b, (void *)(intptr_t)result);
+	lv_obj_set_size(b, w, 48);
+	lv_obj_align(b, LV_ALIGN_CENTER, x, y);
+	if (grey)
+		lv_obj_set_style_bg_color(b, lv_color_hex(0x404040), 0);
+}
+
 static void two_buttons(struct modal *m, const char *no, const char *yes, int y, bool grey_no)
 {
-	lv_obj_t *b;
+	int w = button_width(no, yes);
 
-	b = ui_text_button(m->root, no, btn_result, m);
-	lv_obj_set_user_data(b, (void *)(intptr_t)0);
-	lv_obj_set_size(b, 110, 48);
-	lv_obj_align(b, LV_ALIGN_CENTER, -62, y);
-	if (grey_no)
-		lv_obj_set_style_bg_color(b, lv_color_hex(0x404040), 0);
-	b = ui_text_button(m->root, yes, btn_result, m);
-	lv_obj_set_user_data(b, (void *)(intptr_t)1);
-	lv_obj_set_size(b, 110, 48);
-	lv_obj_align(b, LV_ALIGN_CENTER, 62, y);
+	dialog_button(m, no, 0, w, -(w / 2 + 7), y, grey_no);
+	dialog_button(m, yes, 1, w, w / 2 + 7, y, false);
 }
 
 void ui_restart(void)
@@ -469,30 +485,66 @@ void ui_restart(void)
 	exit(0);
 }
 
-static struct modal *question(const char *kind, const char *text, void *cb, void *ctx, void (*on_close)(struct modal *m, int result))
+static void wrap_at_spaces(char *s, const lv_font_t *f, int width)
+{
+	char *line = s, *space = NULL, c;
+
+	for (char *p = s;; p++) {
+		if (*p && *p != ' ' && *p != '\n')
+			continue;
+		c = *p;
+		*p = 0;
+		if (space && text_width(f, line) > width) {
+			*space = '\n';
+			line = space + 1;
+		}
+		*p = c;
+		if (!c)
+			return;
+		space = c == ' ' ? p : NULL;
+		if (c == '\n')
+			line = p + 1;
+	}
+}
+
+static struct modal *question(const char *kind, const char *text, int y, int width, void *cb, void *ctx, void (*on_close)(struct modal *m, int result))
 {
 	struct modal *m = modal_new(kind, NULL);
-	lv_obj_t *l = ui_label(m->root, app.font.l, text);
+	char wrapped[512];
+	lv_obj_t *l;
 
+	snprintf(wrapped, sizeof(wrapped), "%s", text);
+	wrap_at_spaces(wrapped, app.font.l, width);
+	l = ui_label(m->root, app.font.l, wrapped);
 	snprintf(m->title, sizeof(m->title), "%s", text);
 	m->cb = cb;
 	m->ctx = ctx;
 	m->on_close = on_close;
-	lv_obj_set_width(l, 260);
+	lv_obj_set_width(l, width);
 	lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
 	lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-	lv_obj_align(l, LV_ALIGN_CENTER, 0, -40);
+	lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
 	return m;
 }
 
 void ui_confirm(const char *text, const char *yes, void (*cb)(void *ctx), void *ctx)
 {
-	two_buttons(question("confirm", text, cb, ctx, confirm_closed), "Cancel", yes, 60, true);
+	two_buttons(question("confirm", text, -40, 260, cb, ctx, confirm_closed), "Cancel", yes, 60, true);
+}
+
+void ui_confirm_more(const char *text, const char *yes, const char *more, ui_pick_cb cb, void *ctx)
+{
+	int up = more ? 20 : 0;
+	struct modal *m = question("confirm", text, -40 - up, 280, cb, ctx, menu_closed);
+
+	two_buttons(m, "Cancel", yes, 60 - up, true);
+	if (more)
+		dialog_button(m, more, 2, button_width(more, ""), 0, 96, true);
 }
 
 void ui_choice(const char *text, const char *a, const char *b, ui_pick_cb cb, void *ctx)
 {
-	two_buttons(question("choice", text, cb, ctx, menu_closed), a, b, 60, false);
+	two_buttons(question("choice", text, -40, 260, cb, ctx, menu_closed), a, b, 60, false);
 }
 
 lv_obj_t *ui_text_box(lv_obj_t *parent)
@@ -617,14 +669,6 @@ static void number_show(struct modal *m)
 {
 	lv_label_set_text_fmt(m->value, "%d", m->val);
 	lv_slider_set_value(m->slider, m->val, LV_ANIM_OFF);
-}
-
-static int text_width(const lv_font_t *f, const char *s)
-{
-	lv_point_t p;
-
-	lv_text_get_size(&p, s, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-	return p.x;
 }
 
 static const lv_font_t *number_font(const struct modal *m, int room)
