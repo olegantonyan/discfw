@@ -7,6 +7,7 @@
 - MixRamp (off by default, on the Crossfade page): the player measures the end and the start of the two songs and starts the next song where the songs are quiet. MixRamp level sets the loudness where the songs meet.
 - Firmware update over Wi-Fi: Settings → About → Version. Select the Stable or Nightly channel, then check for updates. The player downloads the new version, restarts, writes it and restarts again. If the new version does not start, the player goes back to the old one.
 - Changelog on the player: Settings → About → Version → Changelog.
+- USB hubs in Player mode: connect an external USB DAC through a hub. A USB-C hub with Power Delivery and a charger also charges the player. The player keeps a hub, a keyboard, a mouse or USB storage connected, but it does not use a mouse or USB storage at this time.
 
 ### Fixed
 
@@ -15,6 +16,8 @@
 - The MPD audio buffer is 6 MB (was 2 MB), so long crossfades and MixRamp overlaps fit.
 - Build option `BR2_DISCFW_REPO` sets the GitHub repository for the About page, the update check and the flasher app. Updates over Wi-Fi can be turned off at build time (`BR2_PACKAGE_DISCFW_OTA`).
 - `discreset`, `reboot` and `poweroff` wait while a firmware write is in progress.
+- A USB keyboard cannot restart the player: SysRq is off, and Ctrl+Alt+Del does nothing.
+- `discctl usbdac` shows `state=host` (was `starting`) and `port=source|sink`.
 - The PC scripts `disc-flash`, `disc-update`, `disc-stock-image`, `disc-wifi` and `disc-bt` are removed. Use the flasher app, and the UI or `discfw wifi` and `discfw bt` on the player.
 
 ## [1.0.0] - 8.12.2026

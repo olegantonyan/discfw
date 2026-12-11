@@ -61,6 +61,11 @@ discrtp_test() {
 	make -s -C "$O/src/discrtp" "EXTRA_CFLAGS=-I$O/src/common/include -g -O1 $SAN" "$LDX" test
 }
 
+discd_test() {
+	libsan
+	make -s -C "$O/src/discd" "EXTRA_CFLAGS=-I$O/src/common/include -g -O1 $SAN" "$LDX" test
+}
+
 discui_test() {
 	lvgl
 	libsan
@@ -69,6 +74,7 @@ discui_test() {
 
 case "${1:-all}" in
 test)
+	discd_test
 	discrtp_test
 	if [ -d "$O/src/discui/test" ]; then discui_test; fi
 	;;

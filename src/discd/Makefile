@@ -8,6 +8,12 @@ all: discd discctl discreset discflash discuac libdisc_hook.so libasound_module_
 discd: discd.c power.c power.h jack.c jack.h usbhost.c usbhost.h cs43131_ioctl.h
 	$(CC) $(CFLAGS) -o $@ discd.c power.c jack.c usbhost.c $(LDFLAGS) -ldisc -lasound
 
+test/test_usbhost: test/test_usbhost.c usbhost.c usbhost.h power.h
+	$(CC) $(CFLAGS) -DHW_ROOT='"test/usbhost-root"' -o $@ test/test_usbhost.c usbhost.c $(LDFLAGS) -ldisc -lasound
+
+test: test/test_usbhost
+	./test/test_usbhost
+
 discctl: discctl.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -ldisc
 
@@ -36,4 +42,6 @@ install: all
 	install -D -m 0755 libasound_module_pcm_disc_eq.so $(DESTDIR)/usr/lib/alsa-lib/libasound_module_pcm_disc_eq.so
 
 clean:
-	rm -f discd discctl discreset discflash discuac libdisc_hook.so libasound_module_pcm_disc_eq.so
+	rm -f discd discctl discreset discflash discuac libdisc_hook.so libasound_module_pcm_disc_eq.so test/test_usbhost
+
+.PHONY: all test install clean

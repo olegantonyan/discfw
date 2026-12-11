@@ -136,8 +136,8 @@ FiiO signs its update files (ECDSA P-256). Thus the normal updater does not inst
 
 - USB-C with a DWC2 OTG controller. discfw uses it as a USB gadget: a serial port for the root shell.
 - In USB storage mode, the gadget also gives the microSD card to the PC. In USB DAC mode, the gadget is only a UAC2 sound card.
-- In Player mode, the port is also a USB host for an external USB DAC.
-- The kernel also operates USB hubs, keyboards, mice and USB storage. discfw does not use these devices at this time ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)).
+- In Player mode, the port is also a USB host: for an external USB DAC, a hub, a keyboard, a mouse or USB storage. discfw does not use a mouse or USB storage at this time ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)).
+- A USB-C hub with Power Delivery and a charger supplies the player. Thus the player charges while it is the USB host.
 - The USB-C controller is dual-role. When a sink is attached, the charger supplies the port from the battery (5 V boost, PB27 = 1).
 - We did a test with a FiiO KA5 (UAC2): 44.1–768 kHz; 16-bit, 24-bit and 32-bit ([STOCK_KERNEL.md](STOCK_KERNEL.md#usb-host)).
 - In mask-ROM mode, the SoC enumerates as `a108:eaef`.

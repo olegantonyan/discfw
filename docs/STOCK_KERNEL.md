@@ -182,7 +182,7 @@ The kernel has a full Type-C and PD stack, with sysfs files in `/sys/bus/i2c/dev
   - All rates play correctly.
   - At 768 kHz: approximately 3 % CPU and 8,000 `otg` interrupts per second.
   - Battery current: approximately 250 mA idle with the external USB DAC powered, 340 mA during playback, 100 mA after the boost goes off.
-- The kernel also has the drivers for USB hubs, keyboards, mice and USB storage. discfw does not use these devices at this time.
+- The kernel also has the drivers for USB hubs, keyboards, mice and USB storage. discd keeps the host role for these devices, but discfw does not use a mouse or a disk at this time.
 
 | Devices | Built-in drivers |
 |---|---|
@@ -202,16 +202,19 @@ The kernel has a full Type-C and PD stack, with sysfs files in `/sys/bus/i2c/dev
   - 8 TB SATA SSD in an ASMedia enclosure (174c:55aa): `sda`. Its ext4 partition mounted read-only. A sequential read gave approximately 35 MB/s.
   - The devices enumerated 1–1.5 s after the role change. The disk was ready after approximately 3 s.
   - Battery current with the 3 devices and the screen on: approximately 264 mA.
-- discd keeps the host role only if a USB audio interface (class 01) appears in 2 s. Thus a hub, a keyboard, a mouse or a disk alone gets no host role and no 5 V output.
-  - A hub with a USB DAC on it operates.
-  - In one test, discd turned off the port 1.5 s after the hub enumerated. At that time, no device behind the hub was enumerated.
-- After discd refuses a device, it does not change the role or the 5 V output until you disconnect the device. To use the device without discd:
-  1. Send `_IO('I',0x2c)` to `/dev/sgm41513`. This turns on the 5 V output.
-  2. Write `host` to the role file.
-  3. To stop, disconnect the device. discd then turns off the 5 V output.
-- **Trap:** a USB keyboard also connects to the VT keyboard handler and to the SysRq handler. `kernel.sysrq` is 1.
-  - Ctrl+Alt+Del starts `/sbin/reboot` through `inittab`.
-  - Alt+SysRq+B starts the restart path of the kernel immediately. This path leaves the player dark ([Reboot](#reboot-watchdog-reset)). We did not do a test of this.
+- discd keeps the host role while a device on the port has a kernel driver: a hub, a keyboard, a mouse, a disk or a USB DAC.
+  - discd refuses a device that has no driver after 2 s. It also refuses the port if no device is on it for 10 s.
+  - When discd refuses a device, it sets the role `device`. If the player supplies the port, discd also turns off the 5 V output. discd does not change them again until you disconnect the device.
+  - The devices behind a hub enumerate 0.3–1 s after the hub.
+- A USB-C hub with Power Delivery and a charger can charge the player and operate as a hub at the same time. We did a test with a keyboard on such a hub:
+  - The charger of the hub supplies the player: `4 AttachedSink`, `pwr_role` `Sink`, `data_role` `DFP`, `pe_state` `36 peSinkReady`, PD revision 3.0. The `sink_current` value is 3.0 A.
+  - The kernel does not set the role `host` for `AttachedSink`. discd sets it when `data_role` is `DFP`. discd does not change the 5 V output for this connection.
+  - The keyboard enumerates in approximately 1 s. The key events arrive, and the battery charges at the same time (`REG08=0x34`, approximately 450 mA, input limit 500 mA).
+  - When you disconnect the hub, discd sets the role `device` again.
+- **Trap:** a USB keyboard also connects to the VT keyboard handler and to the SysRq handler. The kernel sets `kernel.sysrq` to 1.
+  - Alt+SysRq+B starts the restart path of the kernel immediately. This path leaves the player dark ([Reboot](#reboot-watchdog-reset)). Thus discfw sets `kernel.sysrq` to 0 at boot.
+  - Ctrl+Alt+Del sends SIGINT to init. discfw has no `ctrlaltdel` action in `inittab`, thus nothing occurs.
+  - We did not do a test of these 2 key combinations.
 
 ## SD card and SDIO
 

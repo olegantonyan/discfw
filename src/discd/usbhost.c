@@ -12,28 +12,36 @@
 #include <syslog.h>
 #include <unistd.h>
 
-#define ROLE "/sys/class/usb_role/13500000.otg_new-role-switch/role"
-#define TYPEC_STATE "/sys/bus/i2c/devices/2-0022/control/typec_state"
-#define USB_DEVICES "/sys/bus/usb/devices"
+#ifndef HW_ROOT
+#define HW_ROOT ""
+#endif
+
+#define ROLE HW_ROOT "/sys/class/usb_role/13500000.otg_new-role-switch/role"
+#define TYPEC HW_ROOT "/sys/bus/i2c/devices/2-0022/control/"
+#define USB_DEVICES HW_ROOT "/sys/bus/usb/devices"
 #define CARD_ID "DiscUSB"
 #define MAX_CARDS 8
 #define ATTACH_TICKS 2
 #define CARD_TICKS 1
 #define REJOIN_TICKS 6
-#define NOT_AUDIO_MS 2000
-#define CARD_WAIT_MS 10000
+#define UNBOUND_TICKS 2
+#define UNBOUND_MS 2000
+#define NO_DEVICE_MS 10000
 #define MIN_RANGE_CDB 3000
 #define BAL_CDB 50
 
 enum state { UH_OFF, UH_HOST, UH_READY, UH_REJECT };
+enum port { PORT_NONE, PORT_SOURCE, PORT_SINK };
 
-static const char *const state_names[] = { "off", "starting", "ready", "unsupported" };
+static const char *const state_names[] = { "off", "host", "ready", "unsupported" };
+static const char *const port_names[] = { "none", "source", "sink" };
 
 static struct {
 	enum state state;
+	enum port port, seen_port;
 	bool player, changed, hw, rejoin;
-	int attach_ticks, card, seen_card, stable, ctl_index, volpct;
-	long long since;
+	int attach_ticks, unbound_ticks, card, seen_card, stable, ctl_index, volpct;
+	long long since, device_at;
 	char id[16], name[64], ctl[32];
 } uh = { .card = -1, .seen_card = -1, .volpct = -1 };
 
@@ -53,7 +61,7 @@ static bool read_line(const char *path, char *out, size_t len)
 
 static int write_str(const char *path, const char *s)
 {
-	int fd = open(path, O_WRONLY | O_CLOEXEC), r;
+	int fd = open(path, O_WRONLY | O_TRUNC | O_CLOEXEC), r;
 
 	if (fd < 0)
 		return -1;
@@ -62,11 +70,17 @@ static int write_str(const char *path, const char *s)
 	return r;
 }
 
-static bool attached(void)
+static enum port port_kind(void)
 {
 	char s[48], name[32];
 
-	return read_line(TYPEC_STATE, s, sizeof(s)) && sscanf(s, "%*d %31s", name) == 1 && !strcmp(name, "AttachedSource");
+	if (!read_line(TYPEC "typec_state", s, sizeof(s)) || sscanf(s, "%*d %31s", name) != 1)
+		return PORT_NONE;
+	if (!strcmp(name, "AttachedSource"))
+		return PORT_SOURCE;
+	if (!strcmp(name, "AttachedSink") && read_line(TYPEC "data_role", s, sizeof(s)) && !strncmp(s, "DFP", 3))
+		return PORT_SINK;
+	return PORT_NONE;
 }
 
 static void set_role(const char *role)
@@ -105,6 +119,7 @@ static void teardown(const char *why, long long now)
 		power_boost_off();
 	forget_card();
 	uh.rejoin = false;
+	uh.port = PORT_NONE;
 	set_state(UH_OFF, now);
 }
 
@@ -112,16 +127,17 @@ static void reject(const char *why, long long now)
 {
 	syslog(LOG_WARNING, "USB device not used: %s", why);
 	set_role("device");
-	power_boost_off();
+	if (uh.port == PORT_SOURCE)
+		power_boost_off();
 	forget_card();
 	set_state(UH_REJECT, now);
 }
 
 static bool card_file(int card, const char *file, char *out, size_t len)
 {
-	char path[64];
+	char path[128];
 
-	snprintf(path, sizeof(path), "/proc/asound/card%d/%s", card, file);
+	snprintf(path, sizeof(path), HW_ROOT "/proc/asound/card%d/%s", card, file);
 	return out ? read_line(path, out, len) : access(path, F_OK) == 0;
 }
 
@@ -133,24 +149,24 @@ static int find_card(void)
 	return -1;
 }
 
-static bool usb_scan(bool *audio)
+static bool usb_scan(bool *bound)
 {
 	DIR *d = opendir(USB_DEVICES);
 	struct dirent *e;
 	bool any = false;
-	char path[300], cls[8];
+	char path[384];
 
-	*audio = false;
+	*bound = false;
 	while (d && (e = readdir(d))) {
-		if (strncmp(e->d_name, "1-", 2))
+		if (strncmp(e->d_name, "1-", 2) || !strncmp(e->d_name, "1-0:", 4))
 			continue;
 		if (!strchr(e->d_name, ':')) {
 			any = true;
 			continue;
 		}
-		snprintf(path, sizeof(path), USB_DEVICES "/%s/bInterfaceClass", e->d_name);
-		if (read_line(path, cls, sizeof(cls)) && !strcmp(cls, "01"))
-			*audio = true;
+		snprintf(path, sizeof(path), USB_DEVICES "/%s/driver", e->d_name);
+		if (access(path, F_OK) == 0)
+			*bound = true;
 	}
 	if (d)
 		closedir(d);
@@ -237,10 +253,10 @@ static int apply_vol(void)
 
 static void card_ready(int card, long long now, bool set_vol)
 {
-	char id[16], path[64];
+	char id[16], path[128];
 
 	if (card_file(card, "id", id, sizeof(id)) && strcmp(id, CARD_ID)) {
-		snprintf(path, sizeof(path), "/sys/class/sound/card%d/id", card);
+		snprintf(path, sizeof(path), HW_ROOT "/sys/class/sound/card%d/id", card);
 		if (write_str(path, CARD_ID)) {
 			syslog(LOG_WARNING, "USB audio card %d: rename: %m", card);
 			return;
@@ -248,7 +264,7 @@ static void card_ready(int card, long long now, bool set_vol)
 	}
 	uh.card = card;
 	card_file(card, "usbid", uh.id, sizeof(uh.id));
-	snprintf(path, sizeof(path), "/sys/class/sound/card%d/device/../product", card);
+	snprintf(path, sizeof(path), HW_ROOT "/sys/class/sound/card%d/device/../product", card);
 	if (!read_line(path, uh.name, sizeof(uh.name)) || !uh.name[0])
 		snprintf(uh.name, sizeof(uh.name), "USB DAC");
 	probe_mixer();
@@ -262,7 +278,7 @@ static void card_ready(int card, long long now, bool set_vol)
 static void host_tick(long long now)
 {
 	int card = find_card();
-	bool audio, any;
+	bool any, bound;
 	char role[16];
 
 	if (read_line(ROLE, role, sizeof(role)) && strcmp(role, "host"))
@@ -274,11 +290,14 @@ static void host_tick(long long now)
 		if (uh.state == UH_READY)
 			return;
 	}
-	any = usb_scan(&audio);
-	if (now - uh.since > CARD_WAIT_MS)
-		reject("no USB audio device appeared", now);
-	else if (any && !audio && now - uh.since > NOT_AUDIO_MS)
-		reject("not an audio device", now);
+	any = usb_scan(&bound);
+	if (any)
+		uh.device_at = now;
+	uh.unbound_ticks = any && !bound ? uh.unbound_ticks + 1 : 0;
+	if (now - uh.device_at > NO_DEVICE_MS)
+		reject("no USB device appeared", now);
+	else if (uh.unbound_ticks >= UNBOUND_TICKS && now - uh.since > UNBOUND_MS)
+		reject("no driver for it", now);
 }
 
 static bool card_alive(void)
@@ -288,69 +307,74 @@ static bool card_alive(void)
 	return card_file(uh.card, "usbid", id, sizeof(id)) && !strcmp(id, uh.id);
 }
 
-static void start(long long now)
+static void start(enum port port, long long now)
 {
+	uh.port = port;
 	if (!uh.player) {
 		reject("not in player mode", now);
 		return;
 	}
+	syslog(LOG_INFO, "USB host: %s", port == PORT_SINK ? "the port powers the player" : "the player powers the port");
 	set_role("host");
 	forget_card();
 	uh.rejoin = false;
+	uh.unbound_ticks = 0;
+	uh.device_at = now;
 	set_state(UH_HOST, now);
 }
 
 void usbhost_init(long long now)
 {
+	enum port port = port_kind();
 	char role[16];
 	int card;
 
 	uh.player = !strcmp(disc_boot_mode(), "player");
-	uh.since = now;
-	if (attached() && uh.player) {
+	uh.since = uh.device_at = now;
+	if (port != PORT_NONE && uh.player) {
 		if (!read_line(ROLE, role, sizeof(role)) || strcmp(role, "host"))
 			return;
+		uh.port = uh.seen_port = port;
 		set_state(UH_HOST, now);
 		uh.attach_ticks = ATTACH_TICKS;
 		if ((card = find_card()) >= 0)
 			card_ready(card, now, false);
 		return;
 	}
-	if (!attached())
+	if (port == PORT_NONE)
 		teardown(NULL, now);
 }
 
 bool usbhost_tick(long long now)
 {
-	bool att = attached();
+	enum port port = port_kind();
 
 	uh.changed = false;
-	uh.attach_ticks = att ? uh.attach_ticks + 1 : 0;
+	uh.attach_ticks = port == PORT_NONE ? 0 : port == uh.seen_port ? uh.attach_ticks + 1 : 1;
+	uh.seen_port = port;
 	switch (uh.state) {
 	case UH_OFF:
 		if (uh.attach_ticks >= ATTACH_TICKS)
-			start(now);
-		else if (!att && power_vbus(false) == VBUS_OTG)
+			start(port, now);
+		else if (port == PORT_NONE && power_vbus(false) == VBUS_OTG)
 			teardown("5 V left on", now);
 		break;
 	case UH_HOST:
-		if (!att)
-			teardown("unplugged", now);
-		else
-			host_tick(now);
-		break;
 	case UH_READY:
-		if (!att) {
-			teardown("unplugged", now);
+		if (port != uh.port) {
+			teardown(port == PORT_NONE ? "unplugged" : "port role changed", now);
+		} else if (uh.state == UH_HOST) {
+			host_tick(now);
 		} else if (!card_alive()) {
 			syslog(LOG_INFO, "USB DAC %s gone, waiting for it", uh.name);
 			forget_card();
 			uh.rejoin = true;
+			uh.device_at = now;
 			set_state(UH_HOST, now);
 		}
 		break;
 	case UH_REJECT:
-		if (!att)
+		if (port != uh.port)
 			teardown(NULL, now);
 		break;
 	}
@@ -360,6 +384,7 @@ bool usbhost_tick(long long now)
 void usbhost_status(struct kvbuf *b)
 {
 	kv_str(b, "state", state_names[uh.state]);
+	kv_str(b, "port", port_names[uh.port]);
 	kv_int(b, "card", uh.card);
 	kv_str(b, "id", uh.id);
 	kv_str(b, "name", uh.name);

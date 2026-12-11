@@ -564,10 +564,12 @@ In Player mode, you can connect an external USB DAC to the USB-C port. It must b
   - Each external USB DAC keeps its own level (`vol.usb.<VID:PID>` in `state`).
 - If the DAC supports the rate and format of a file, MPD sends the file at that rate and format.
 - 16-bit files arrive as 24-bit, with the same samples. This is because the MPD software volume stays in the chain.
-- The player supplies power to the DAC from its battery. While the DAC is connected, the player does not charge.
+- If you connect the DAC directly or through a hub without a charger, the player supplies power to it from its battery and does not charge.
 - With a FiiO KA5, the current is approximately 250 mA idle and 340 mA during playback. Without it, the current is approximately 100 mA.
 - While the DAC is connected, there is no USB serial shell. Use SSH. After you disconnect the DAC, a PC works as before: the shell and the charge are available.
-- The player does not accept a device that is not a sound card, or that shows no sound card in 10 s. The screen shows "USB device not supported". The port stays off until you disconnect the device.
+- You can connect the DAC through a USB hub. The player also accepts a hub, a keyboard, a mouse or USB storage without a DAC, but it does not use a mouse or USB storage at this time.
+- A USB-C hub with Power Delivery and a charger supplies the player. Then the player charges while the DAC is connected. We did a test of this with a keyboard on the hub.
+- The player does not accept a device that has no driver in the player, or a port with no device for 10 s. The screen shows "USB device not supported". The port stays off until you disconnect the device.
 - **Buttons** on the DAC or on its cable control the player, also when the screen is off. These are standard USB media keys.
   - Volume changes by `audio.vol_step`. When you hold the button, the change repeats after `keys.long_ms`, each `keys.repeat_ms`.
   - Play or pause: push 2 times for the next track. Push 3 times for the previous track (`keys.double_ms`).

@@ -13,6 +13,8 @@ __pycache__/
 /src/discd/discreset
 /src/discd/discflash
 /src/discd/discuac
+/src/discd/test/*
+!/src/discd/test/*.[ch]
 /src/discsys/discsys
 /src/discsys/discfw
 /src/discui/discui

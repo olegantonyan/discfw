@@ -1,4 +1,5 @@
 ::sysinit:/bin/mount -t proc proc /proc
+::sysinit:/bin/sh -c 'echo 0 > /proc/sys/kernel/sysrq'
 ::sysinit:/bin/sh -c 'grep -q " /oldroot " /proc/mounts && umount -l /oldroot; true'
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/bin/mount -a
@@ -15,7 +16,6 @@ ttyS3::respawn:/sbin/getty -n -l /bin/sh -L ttyS3 115200 vt100
 ::respawn:/usr/bin/discui
 ::respawn:/usr/libexec/discfw/guard
 
-::ctrlaltdel:/sbin/reboot
 ::shutdown:/etc/init.d/rcK
 ::shutdown:/usr/libexec/discfw/reset-if-reboot
 ::shutdown:/bin/umount -a -r
