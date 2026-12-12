@@ -597,6 +597,8 @@ static void handle(struct client *cl, char *line)
 		kv_word(line, i + 1, a[i], sizeof(a[i]));
 		v[i] = atoi(a[i]);
 	}
+	lv_obj_update_layout(lv_screen_active());
+	lv_obj_update_layout(lv_layer_top());
 	if (!strcmp(cmd, "state")) {
 		reply_state(c);
 		return;
