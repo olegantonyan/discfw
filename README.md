@@ -12,13 +12,14 @@ discfw replaces all of the user space on the player. It runs on the stock boot l
 Primary features:
 
 - Music playback with [MPD](https://www.musicpd.org/): gapless, with no delay before a track starts. ReplayGain, 5 play orders, and resume at the same position after power-on.
+- Crossfade, with an option to play the next track of the same album gapless. With MixRamp, the next song starts where the current song becomes quiet and the next song becomes loud. The player measures the songs during playback.
 - Folders and library: play through folders, search, and lists of artists, albums, songs, genres, composers, years, recently added songs and hi-res songs.
 - Playlists and a queue with album or folder headers and sort presets. A queue with the full library opens immediately.
 - A new touch UI: a lock screen, quick controls, 4 cover styles and 9 accent colors. It is fast, also with a collection of approximately 55k songs.
 - Fast start: the UI is on the screen approximately 5 s after the kernel starts.
 - Equalizer: AutoEQ presets, a 10-band graphic equalizer and a parametric equalizer. A different preset for each output, each headphone jack and each set of Bluetooth headphones.
 - Outputs: 3.5 mm and 4.4 mm jacks, S/PDIF on the 3.5 mm jack, and an external USB DAC on the USB-C port.
-- When you connect an external USB DAC, the sound moves to it. It keeps its own volume and EQ preset. Its buttons control the player.
+- When you connect an external USB DAC, the sound moves to it. It keeps its own volume and EQ preset. Its buttons control the player. You can connect it through a USB hub. A USB-C hub with Power Delivery and a charger also charges the player.
 - Bluetooth headphones: SBC up to XQ+, AAC, aptX, aptX HD and LDAC, with a codec for each set of headphones. The battery level, the buttons and the absolute volume of the headphones.
 - Longer battery life: 11 % less current during playback, and 21–30 % less when playback stops ([why](docs/BATTERY.md)).
 - Battery: power profiles for battery power and for the charger, a charge limit of 50–100 % that you can skip 1 time, a lower charge current and a temperature limit.
@@ -27,7 +28,8 @@ Primary features:
 - CUE sheets, also sheets with errors and sheets in old Windows encodings.
 - Lyrics from the microSD card: synced LRC, and plain text from tags.
 - Wi-Fi with SSH, SFTP and MPD over the network, and a root shell over USB and SSH. Any [MPD client](https://musicpd.org/clients) on the network can control the player. With mDNS, you can find the player on the network by its name.
-- Button settings: set the action of each button for a push, a push 2 times and a hold. A button can have different actions when the screen is on and when it is off or locked.
+- Firmware update over Wi-Fi: the player downloads a stable or a nightly version from GitHub and installs it.
+- Button settings: set the action of each button for a push, a push 2 times and a hold. A button can have different actions when the screen is on and when it is off or locked. With the button lock, the Play button and the volume buttons do not operate when the screen is locked.
 
 | | | |
 |:---:|:---:|:---:|
@@ -101,6 +103,22 @@ For the UI, the buttons, the settings, Wi-Fi, Bluetooth and the modes, refer to 
 
 ## Update
 
+Use Wi-Fi on the player or the flasher app on a PC. Version 1.0.0 has no update over Wi-Fi. To update from 1.0.0, use the flasher app.
+
+### Over Wi-Fi
+
+1. Connect the player to Wi-Fi.
+2. Go to Settings → About and tap **Version**.
+3. Select the **Stable** or the **Nightly** channel.
+4. Tap **Check for updates**. If there is a newer version, the player asks you to install it. **What's new** shows the changes in the new version.
+5. Make sure that the battery level is more than 40 %, or connect the player to a charger or a PC.
+6. Tap **Install**.
+7. Wait until the player shows "Updated to …". Do not turn off the player during this time.
+
+The player downloads the new version and restarts into it. Then the new version writes itself to the flash memory, and the player restarts again. If the new version does not start, the player goes back to the old version. For more information, refer to [Firmware update over Wi-Fi](docs/USAGE.md#firmware-update-over-wi-fi).
+
+### Over USB
+
 The player must run discfw in Player mode. You do not have to use mask-ROM mode.
 
 1. Connect the player to the PC with the USB cable.
@@ -133,6 +151,7 @@ The flasher downloads FiiO's V2.57 update file (105 MB, from `fiio-firmware.fiio
 | CUE sheets | file or embedded | file or embedded, also sheets with errors and old Windows encodings |
 | Track start, skip | in 1 s steps | 30–50 ms at the same rate |
 | Gapless | setting, with glitches | always |
+| Crossfade | no | 0–12 s; an option for gapless tracks in an album; MixRamp |
 | ReplayGain | track, album | track, album, auto |
 | Play order, resume, play through folders | yes | yes |
 | Lyrics | LRC (file or tag), online lyrics | LRC, synced tags, plain text, RTF and HTML, album documents, many encodings; from the microSD card only |
@@ -141,7 +160,7 @@ The flasher downloads FiiO's V2.57 update file (105 MB, from `fiio-firmware.fiio
 | Filter, balance, DRE, volume limit | yes | yes |
 | Equalizer | 10 presets, 10 user presets with 10 bands | AutoEQ files, your own presets with 20 parametric filters and 10 bands, a preset for each output and each set of headphones |
 | S/PDIF out (3.5 mm) | yes | yes |
-| External USB DAC | "USB AUDIO" mode | the output moves to it when you connect it; the DAC's own volume and buttons |
+| External USB DAC | "USB AUDIO" mode | the output moves to it when you connect it; the DAC's own volume and buttons; also through a USB hub |
 | Library | songs, artists, albums, genres, favorites | songs, artists, albums, genres, composers, years, recently added, hi-res |
 | Search | no | yes |
 | Favorites | yes | no; use playlists |
@@ -149,9 +168,9 @@ The flasher downloads FiiO's V2.57 update file (105 MB, from `fiio-firmware.fiio
 | Delete files on the microSD card | yes | no; discfw mounts the card read-only |
 | Languages | 10 | English |
 | Now playing | cover, vinyl, minimal | no cover, static, rotating, vinyl; 9 accent colors |
-| Lock screen | 5 themes, own image | time, date, song, cover, battery |
+| Lock screen | 5 themes, own image | time, date, song, cover, battery; show or hide each item; |
 | Font size, rotation, brightness | yes | yes |
-| Buttons | volume buttons: volume or track, for each push type | each button, push type and screen state |
+| Buttons | volume buttons: volume or track, for each push type | each button, push type and screen state; an option to lock the Play button and the volume buttons on the lock screen |
 | Charge limit | 80 % | 50–100 %, skip 1 time; charge current, temperature limit |
 | Power profiles | no | saver, balanced, performance, custom: timeouts, idle power-off, Wi-Fi, Bluetooth and DAC off when not in use |
 | Sleep timer, idle power-off, low-battery power-off | yes | yes |
@@ -229,7 +248,7 @@ The 2 projects keep FiiO's kernel and write only `mtd2`. Thus, you go back to th
 
 ## Documentation
 
-- [docs/USAGE.md](docs/USAGE.md): the UI, buttons, settings, Wi-Fi, Bluetooth, SSH, MPD, USB modes, battery and commands.
+- [docs/USAGE.md](docs/USAGE.md): the UI, buttons, settings, crossfade, Wi-Fi, firmware update over Wi-Fi, Bluetooth, SSH, MPD, USB modes, battery and commands.
 - [docs/HARDWARE.md](docs/HARDWARE.md): the chips, buses, pins, NAND, boot chain and mask-ROM mode.
 - [docs/STOCK_KERNEL.md](docs/STOCK_KERNEL.md): how discfw uses the stock kernel, the kernel bugs and their workarounds, and the blob list.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): the build, the write with scripts, the source layout, the flash partitions and the design. Also: nightly builds, tests without a write to the NAND, the PC build, tests on the player, and the roadmap.
