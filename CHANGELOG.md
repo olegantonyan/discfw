@@ -1,4 +1,4 @@
-## [nightly] - 
+## [1.0.1] - 2026-12-12 
 
 ### Added
 
@@ -10,8 +10,6 @@
 - Changelog on the player: Settings → About → Version → Changelog.
 - USB hubs in Player mode: connect an external USB DAC through a hub. A USB-C hub with Power Delivery and a charger also charges the player. The player keeps a hub, a keyboard, a mouse or USB storage connected, but it does not use a mouse or USB storage at this time.
 
-### Fixed
-
 ### Misc
 
 - The MPD audio buffer is 6 MB (was 2 MB), so long crossfades and MixRamp overlaps fit.
@@ -21,7 +19,7 @@
 - `discctl usbdac` shows `state=host` (was `starting`) and `port=source|sink`.
 - The PC scripts `disc-flash`, `disc-update`, `disc-stock-image`, `disc-wifi` and `disc-bt` are removed. Use the flasher app, and the UI or `discfw wifi` and `discfw bt` on the player.
 
-## [1.0.0] - 8.12.2026
+## [1.0.0] - 2026-12-8
 
 First stable release.
 
