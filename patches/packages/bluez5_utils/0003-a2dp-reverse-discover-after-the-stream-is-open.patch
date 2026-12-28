@@ -1,0 +1,78 @@
+From: discfw
+Subject: [PATCH] a2dp: reverse discover only after the stream is open
+
+endpoint_setconf_ind() starts a reverse discovery if there are no remote
+SEPs. With 0002 that is at each connection that the headset starts, so our
+Discover goes out before the reply to its SetConfiguration. A Sennheiser
+MOMENTUM True Wireless 4 then never sends Open, and the sound does not start.
+Discover when the stream goes from configured to open instead.
+---
+--- a/profiles/audio/a2dp.c
++++ b/profiles/audio/a2dp.c
+@@ -566,6 +566,28 @@
+ 		sep->endpoint->clear_configuration(sep, sep->user_data);
+ }
+ 
++static void reverse_discover(struct avdtp *session, GSList *seps, int err,
++							void *user_data)
++{
++	DBG("err %d", err);
++}
++
++static void stream_opened(struct avdtp_stream *stream, avdtp_state_t old_state,
++				avdtp_state_t new_state,
++				struct avdtp_error *err, void *user_data)
++{
++	struct avdtp *session = user_data;
++	struct a2dp_channel *chan = find_channel(session);
++
++	if (err || old_state != AVDTP_STATE_CONFIGURED ||
++					new_state != AVDTP_STATE_OPEN)
++		return;
++
++	/* Attempt to reverse discover if there are no remote SEPs. */
++	if (chan && queue_isempty(chan->seps))
++		a2dp_discover(session, reverse_discover, NULL);
++}
++
+ static gboolean auto_config(gpointer data)
+ {
+ 	struct a2dp_setup *setup = data;
+@@ -583,6 +605,8 @@
+ 
+ 	avdtp_stream_add_cb(setup->session, setup->stream,
+ 				stream_state_changed, setup->sep);
++	avdtp_stream_add_cb(setup->session, setup->stream, stream_opened,
++							setup->session);
+ 
+ 	if (setup->sep->type == AVDTP_SEP_TYPE_SOURCE) {
+ 		service = btd_device_get_service(dev, A2DP_SINK_UUID);
+@@ -657,12 +681,6 @@
+ 	return TRUE;
+ }
+ 
+-static void reverse_discover(struct avdtp *session, GSList *seps, int err,
+-							void *user_data)
+-{
+-	DBG("err %d", err);
+-}
+-
+ static gboolean endpoint_setconf_ind(struct avdtp *session,
+ 						struct avdtp_local_sep *sep,
+ 						struct avdtp_stream *stream,
+@@ -716,14 +734,8 @@
+ 						setup_ref(setup),
+ 						endpoint_setconf_cb,
+ 						a2dp_sep->user_data);
+-		if (ret == 0) {
+-			/* Attempt to reverse discover if there are no remote
+-			 * SEPs.
+-			 */
+-			if (queue_isempty(setup->chan->seps))
+-				a2dp_discover(session, reverse_discover, NULL);
++		if (ret == 0)
+ 			return TRUE;
+-		}
+ 
+ 		setup_error_init(setup, AVDTP_MEDIA_CODEC,
+ 					AVDTP_UNSUPPORTED_CONFIGURATION);
