@@ -1,0 +1,21 @@
+From: discfw
+Subject: [PATCH] event/ServerSocket: only the owner may use the UNIX socket
+
+MPD sets its UNIX socket to 0666, and local clients have all
+permissions. On discfw everything runs as root, so no other user
+needs the socket.
+
+--- a/src/event/ServerSocket.cxx
++++ b/src/event/ServerSocket.cxx
+@@ -140,10 +140,8 @@
+ #endif
+ 
+ #ifdef HAVE_UN
+-	/* allow everybody to connect */
+-
+ 	if (const char *path = address.GetLocalPath())
+-		chmod(path, 0666);
++		chmod(path, 0600);
+ #endif
+ 
+ 	/* register in the EventLoop */	

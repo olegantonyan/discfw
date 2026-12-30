@@ -149,7 +149,7 @@ void lc_close(struct lconn *c)
 	c->dead = true;
 }
 
-int unix_listen(const char *path, int mode)
+int unix_listen(const char *path)
 {
 	struct sockaddr_un addr = { .sun_family = AF_UNIX };
 	int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
@@ -162,7 +162,7 @@ int unix_listen(const char *path, int mode)
 		close(fd);
 		return -1;
 	}
-	chmod(path, mode);
+	chmod(path, 0600);
 	return fd;
 }
 

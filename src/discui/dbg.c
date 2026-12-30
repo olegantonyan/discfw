@@ -796,7 +796,7 @@ static void on_accept(int lfd, short revents, void *ctx)
 
 void dbg_init(void)
 {
-	int fd = unix_listen(DISCUI_SOCK, 0600);
+	int fd = unix_listen(DISCUI_SOCK);
 
 	if (fd >= 0)
 		loop_watch(fd, POLLIN, on_accept, NULL);

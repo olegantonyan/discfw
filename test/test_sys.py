@@ -1,4 +1,5 @@
 import os
+import stat
 import time
 
 import pytest
@@ -49,6 +50,21 @@ def play_album(mpd):
 def test_unknown_key_is_rejected(dsys, cmd):
     words = [cmd, "no.such_key"] + (["1"] if cmd == "set" else [])
     assert dsys.raw(*words).kv.get("msg") == "unknown key"
+
+
+def socket_mode(stack, name):
+    return stat.S_IMODE(os.stat(f"{stack.run}/{name}.sock").st_mode)
+
+
+@pytest.mark.stack(discui=True)
+@pytest.mark.parametrize("name", ["discsys", "discui"])
+def test_only_the_owner_can_use_our_sockets(stack, name):
+    assert socket_mode(stack, name) == 0o600
+
+
+@pytest.mark.patched_mpd
+def test_only_the_owner_can_use_the_mpd_socket(stack):
+    assert socket_mode(stack, "mpd") == 0o600
 
 
 def test_get_returns_seeded_and_default_values(dsys):

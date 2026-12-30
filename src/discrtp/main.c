@@ -560,7 +560,7 @@ int main(int argc, char **argv)
 		mdns_name(sess.our_name[i], sizeof(sess.our_name[i]), base, rates[i]);
 		svc[i] = (struct mdns_svc){ .rate = rates[i], .port = port };
 	}
-	if ((lfd = unix_listen(ctl_sock, 0666)) < 0) {
+	if ((lfd = unix_listen(ctl_sock)) < 0) {
 		syslog(LOG_ERR, "%s: %m", ctl_sock);
 		sleep(2);
 		return 1;

@@ -558,7 +558,7 @@ int main(void)
 	}
 	jack_init();
 	usbhost_init(now_ms());
-	lfd = unix_listen(DISCD_SOCK, 0666);
+	lfd = unix_listen(DISCD_SOCK);
 	if (lfd < 0) {
 		syslog(LOG_ERR, "socket: %m");
 		return 1;
