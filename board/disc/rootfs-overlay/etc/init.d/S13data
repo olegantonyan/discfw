@@ -25,7 +25,7 @@ mount_data() {
 start() {
 	grep -q " $D " /proc/mounts || mount_data
 	mkdir -p $S/wifi $S/bluetooth $S/bluealsa $S/ssh/root $S/mpd/playlists
-	chmod 700 $S/ssh $S/ssh/root $S/bluetooth
+	chmod 700 $S $S/ssh $S/ssh/root $S/bluetooth
 	[ -s $S/hostname ] && hostname "$(cat $S/hostname)"
 	hwclock -s -u 2>/dev/null
 	now=$(date +%s)

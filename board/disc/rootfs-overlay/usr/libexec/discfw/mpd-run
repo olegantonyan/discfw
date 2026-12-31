@@ -24,6 +24,7 @@ pw=$(cfg net.mpd_password)
 rg=$(cfg play.replaygain)
 cs=$(cfg lib.cue_charset)
 
+(umask 077 && : > $C.new)
 {
 	cat <<CONF
 pid_file "/run/mpd.pid"

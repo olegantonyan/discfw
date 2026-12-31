@@ -512,7 +512,7 @@ flowchart TD
 - **discd** controls the internal DAC and the charger through FiiO's kernel drivers.
 - **discsys** is the system policy: buttons, screen, power profiles, settings, Wi-Fi, Bluetooth, volume.
 - **discui** is the UI. It draws on `/dev/fb0` and communicates with MPD and discsys.
-- discfw keeps the settings and the state in `/usr/data/discfw` on the stock data partition (`mtd7`). The music is on the microSD card.
+- discfw keeps the settings and the state in `/usr/data/discfw` on the stock data partition (`mtd7`). Only root can read this folder, because it contains passwords. The music is on the microSD card.
 - discfw uses the stock kernel. Thus discfw must have 4 FiiO kernel modules and the radio firmware. It loads them at boot from the recovery partition of the player. Refer to [Blobs and stock firmware](../README.md#blobs-and-stock-firmware).
 
 ### Supervision
