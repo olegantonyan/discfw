@@ -263,11 +263,12 @@ Reason: when discd opens the nodes, the driver runs the full init.
 
 - In `discuac`, a capture thread reads the gadget into a 1 s ring buffer.
 - The main thread opens `disc` (or `disc_spdif24`, `disc_spdif176`, `disc_spdif192`) at the measured rate.
-- The main thread drops or repeats single frames to keep 30 ms in the buffer. This corrects a drift of up to 500 ppm.
+- At the start of a stream, the DAC plays 0.1 s of silence. Then `discuac` discards all audio above 40 ms. Thus the first 0.2–0.3 s of a stream are lost.
+- During the stream, `discuac` keeps 30–50 ms of audio. To correct the drift (up to 500 ppm), it resamples a block to 1 frame less or 1 frame more. The other blocks stay bit-perfect.
 
 On Linux 7.4, the PC selects the rate, and the gadget sound card shows it in the control `Capture Rate`. If this control exists, `discuac` reads it each 20 ms and does not use the measured rate.
 
-Reason: the stock kernel guesses the rate of the PC incorrectly, so `discuac` measures it. To open the DAC at a new rate takes approximately 200 ms. At 384 kHz, this is longer than the buffer of the gadget lasts. Measured: 3 % CPU at 384 kHz. The clock of the test PC was 244 ppm fast at 44.1 and 48 kHz.
+Reason: the stock kernel guesses the rate of the PC incorrectly, so `discuac` measures it. To open the DAC at a new rate takes approximately 200 ms. At 384 kHz, this is longer than the buffer of the gadget lasts. Measured: 3 % CPU at 384 kHz. The clocks of the test PC and the DAC differ by approximately 18 ppm.
 
 ### Output routing
 

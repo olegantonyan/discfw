@@ -3,6 +3,7 @@
 
 #include <alsa/asoundlib.h>
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -17,12 +18,15 @@
 #define SRATE_FILE "/sys/kernel/config/usb_gadget/dac/functions/uac2.usb0/c_srate"
 #define CHUNK 4096
 #define RING_FRAMES (384000 + CHUNK)
-#define CAP_PERIOD 1024
+#define CAP_PERIOD 512
 #define CAP_AVAIL_MIN 256
 #define PLAY_PERIOD_US 10000
-#define PLAY_BUFFER_US 40000
-#define TARGET_MS 30
-#define MARGIN_MS 5
+#define PLAY_BUFFER_US 60000
+#define TARGET_MS 40
+#define MARGIN_MS 10
+#define SETTLE_MS 100
+#define HALF_TAPS 16
+#define PHASES 256
 #define MAX_PPM 500
 #define IDLE_MS 150
 #define FIRST_WINDOW_MS 300
@@ -53,10 +57,15 @@ static long overruns;
 
 static int32_t buf[(CHUNK + 1) * 2];
 static unsigned rate, cur_stream;
-static bool spdif;
+static bool spdif, fresh;
 static double level, credit;
+static snd_pcm_sframes_t settle_left, excess;
+static double settle_sum;
+static int settle_count;
+static float taps[PHASES + 1][HALF_TAPS * 2];
+static int32_t history[HALF_TAPS * 2 * 2], src[(CHUNK + HALF_TAPS * 2) * 2];
 static long long last_log, retry_at;
-static long dropped, repeated, underruns, overrun_count;
+static long dropped, repeated, underruns, overrun_count, lowest_ms = -1;
 
 static long long now_ms(void)
 {
@@ -198,7 +207,7 @@ static void *capture_loop(void *arg)
 	while (!quit) {
 		snd_pcm_sframes_t n;
 
-		snd_pcm_wait(cap, 50);
+		snd_pcm_wait(cap, active ? 10 : 50);
 		n = snd_pcm_readi(cap, tmp, CHUNK);
 		t = now_ms();
 		if (n == -EAGAIN) {
@@ -284,6 +293,15 @@ static snd_pcm_t *open_play(unsigned r)
 	return p;
 }
 
+static void log_stats(long long t)
+{
+	if (dropped || repeated || underruns || overrun_count)
+		syslog(LOG_INFO, "%ld frames dropped, %ld repeated, %ld underruns, %ld overruns, lowest delay %ld ms", dropped, repeated, underruns, overrun_count, lowest_ms);
+	dropped = repeated = underruns = overrun_count = 0;
+	lowest_ms = -1;
+	last_log = t;
+}
+
 static void stop(void)
 {
 	if (!play)
@@ -291,6 +309,7 @@ static void stop(void)
 	snd_pcm_close(play);
 	play = NULL;
 	syslog(LOG_INFO, "stream stopped");
+	log_stats(now_ms());
 	report(0);
 }
 
@@ -300,7 +319,7 @@ static void start(unsigned r, long long t)
 	settings_load(SETTINGS_PATH);
 	spdif = set_get_bool("audio.spdif");
 	rate = r;
-	level = credit = 0;
+	fresh = true;
 	if (!(play = open_play(r))) {
 		retry_at = t + 1000;
 		return;
@@ -309,31 +328,115 @@ static void start(unsigned r, long long t)
 	report(r);
 }
 
-static void adjust(snd_pcm_sframes_t *n, size_t queued)
+static void make_taps(void)
+{
+	for (int p = 0; p <= PHASES; p++) {
+		double c[HALF_TAPS * 2], sum = 0;
+
+		for (int j = 0; j < HALF_TAPS * 2; j++) {
+			double x = j - HALF_TAPS + 1 - (double)p / PHASES;
+			c[j] = (x ? sin(M_PI * x) / (M_PI * x) : 1) * (0.5 + 0.5 * cos(M_PI * x / HALF_TAPS));
+			sum += c[j];
+		}
+		for (int j = 0; j < HALF_TAPS * 2; j++)
+			taps[p][j] = c[j] / sum;
+	}
+}
+
+static int32_t clip(double v)
+{
+	return v > INT32_MAX ? INT32_MAX : v < INT32_MIN ? INT32_MIN : (int32_t)lrint(v);
+}
+
+static snd_pcm_sframes_t resample(snd_pcm_sframes_t in, snd_pcm_sframes_t out)
+{
+	memcpy(src, history, sizeof(history));
+	memcpy(src + HALF_TAPS * 4, buf, in * 2 * sizeof(buf[0]));
+	memcpy(history, src + in * 2, sizeof(history));
+	if (in == out) {
+		memcpy(buf, src + HALF_TAPS * 2, in * 2 * sizeof(buf[0]));
+		return out;
+	}
+	for (snd_pcm_sframes_t i = 0; i < out; i++) {
+		double pos = (double)i * in / out, f = (pos - (long)pos) * PHASES, l = 0, r = 0;
+		const int32_t *x = src + ((long)pos + 1) * 2;
+		int p = f;
+
+		f -= p;
+		for (int j = 0; j < HALF_TAPS * 2; j++) {
+			double t = taps[p][j] + f * (taps[p + 1][j] - taps[p][j]);
+			l += t * x[j * 2];
+			r += t * x[j * 2 + 1];
+		}
+		buf[i * 2] = clip(l);
+		buf[i * 2 + 1] = clip(r);
+	}
+	return out;
+}
+
+static void prime(void)
+{
+	static const int32_t silence[256 * 2];
+	snd_pcm_sframes_t w;
+
+	fresh = false;
+	level = credit = 0;
+	settle_left = rate * SETTLE_MS / 1000;
+	settle_sum = settle_count = excess = 0;
+	memset(history, 0, sizeof(history));
+	for (snd_pcm_sframes_t left = rate * TARGET_MS / 1000; left > 0; left -= w)
+		if ((w = snd_pcm_writei(play, silence, left < 256 ? left : 256)) < 0)
+			break;
+	pthread_mutex_lock(&mu);
+	tail = head;
+	pthread_mutex_unlock(&mu);
+}
+
+static snd_pcm_sframes_t settle(snd_pcm_sframes_t n, size_t queued)
+{
+	snd_pcm_sframes_t delay = 0;
+
+	memset(buf, 0, n * 2 * sizeof(buf[0]));
+	if (snd_pcm_state(play) != SND_PCM_STATE_RUNNING || snd_pcm_delay(play, &delay) < 0)
+		return n;
+	settle_left -= n;
+	if (settle_left < (snd_pcm_sframes_t)(rate * SETTLE_MS / 2000)) {
+		settle_sum += (double)queued + delay + n;
+		settle_count++;
+	}
+	if (settle_left <= 0) {
+		level = rate * TARGET_MS / 1000.0;
+		excess = settle_sum / settle_count - level;
+	}
+	return n;
+}
+
+static snd_pcm_sframes_t adjust(snd_pcm_sframes_t n, size_t queued)
 {
 	snd_pcm_sframes_t delay = 0;
 	double target = rate * TARGET_MS / 1000.0, margin = rate * MARGIN_MS / 1000.0, now;
+	int step = 0;
 
 	if (snd_pcm_state(play) != SND_PCM_STATE_RUNNING || snd_pcm_delay(play, &delay) < 0)
-		return;
-	now = (double)queued + delay + *n;
+		return resample(n, n);
+	if (lowest_ms < 0 || delay * 1000.0 / rate < lowest_ms)
+		lowest_ms = delay * 1000.0 / rate;
+	now = (double)queued + delay + n;
 	level = level ? level + (now - level) / 32 : now;
-	credit += *n * MAX_PPM / 1e6;
-	if (credit < 1)
-		return;
-	if (level > target + margin && *n > 1) {
-		(*n)--;
-		dropped++;
-		credit -= 1;
-	} else if (level < target - margin) {
-		buf[*n * 2] = buf[*n * 2 - 2];
-		buf[*n * 2 + 1] = buf[*n * 2 - 1];
-		(*n)++;
-		repeated++;
-		credit -= 1;
-	} else if (credit > 2) {
-		credit = 2;
+	credit += n * MAX_PPM / 1e6;
+	if (credit >= 1 && n > HALF_TAPS) {
+		if (level > target + margin) {
+			step = -1;
+			dropped++;
+		} else if (level < target - margin) {
+			step = 1;
+			repeated++;
+		}
+		credit -= step ? 1 : 0;
 	}
+	if (credit > 2)
+		credit = 2;
+	return resample(n, n + step);
 }
 
 static void write_frames(snd_pcm_sframes_t n)
@@ -349,22 +452,12 @@ static void write_frames(snd_pcm_sframes_t n)
 			syslog(LOG_WARNING, "playback: %s, reopening", snd_strerror((int)w));
 			snd_pcm_close(play);
 			play = open_play(rate);
-			level = credit = 0;
+			fresh = true;
 			return;
 		}
 		p += w * 2;
 		n -= w;
 	}
-}
-
-static void log_stats(long long t)
-{
-	if (t - last_log < LOG_EVERY_MS)
-		return;
-	if (dropped || repeated || underruns || overrun_count)
-		syslog(LOG_INFO, "last minute: %ld frames dropped, %ld repeated, %ld underruns, %ld overruns", dropped, repeated, underruns, overrun_count);
-	dropped = repeated = underruns = overrun_count = 0;
-	last_log = t;
 }
 
 static void on_signal(int sig)
@@ -387,6 +480,7 @@ int main(void)
 	pthread_condattr_init(&ca);
 	pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
 	pthread_cond_init(&cv, &ca);
+	make_taps();
 	report(0);
 	while ((card = find_card()) < 0 && !quit)
 		sleep(1);
@@ -425,7 +519,8 @@ int main(void)
 		overruns = 0;
 		pthread_mutex_unlock(&mu);
 		t = now_ms();
-		log_stats(t);
+		if (t - last_log >= LOG_EVERY_MS)
+			log_stats(t);
 		if (!n) {
 			if (play && t - last > IDLE_MS)
 				stop();
@@ -452,8 +547,19 @@ int main(void)
 		}
 		if (!play)
 			continue;
-		adjust(&n, queued);
-		write_frames(n);
+		if (fresh) {
+			prime();
+			continue;
+		}
+		if (excess > 0) {
+			snd_pcm_sframes_t cut = excess < n ? excess : n;
+			excess -= cut;
+			n -= cut;
+			memmove(buf, buf + cut * 2, n * 2 * sizeof(buf[0]));
+			if (!n)
+				continue;
+		}
+		write_frames(settle_left > 0 ? settle(n, queued) : adjust(n, queued));
 	}
 	stop();
 	if (rate_ctl)

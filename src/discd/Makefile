@@ -18,7 +18,7 @@ discctl: discctl.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -ldisc
 
 discuac: discuac.c
-	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -ldisc -lasound -lpthread
+	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS) -ldisc -lasound -lpthread -lm
 
 discreset: discreset.c
 	$(CC) $(CFLAGS) -o $@ $< $(LDFLAGS)

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- USB DAC mode: clicks and crackling, most audible on loud or high-pitched sounds. The delay of the sound is also shorter, approximately 40 ms. (@yunoa01)
+
 ### Misc
 
 ## [1.0.3] - 2026-12-30
