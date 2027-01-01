@@ -55,7 +55,8 @@ def make_stack(media, mpd_db, artifacts, request):
     stacks = []
 
     def make(**options):
-        s = Stack(media, mpd_db, artifacts if not stacks else f"{artifacts}/{len(stacks)}", **options)
+        music = options.pop("music", media)
+        s = Stack(music, options.pop("db", mpd_db), artifacts if not stacks else f"{artifacts}/{len(stacks)}", **options)
         stacks.append(s)
         return s.start()
 

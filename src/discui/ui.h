@@ -1,5 +1,6 @@
 #pragma once
 #include "app.h"
+#include "bidi.h"
 
 #include <time.h>
 

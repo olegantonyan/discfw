@@ -23,6 +23,7 @@ struct np {
 	bool scrub;
 	unsigned scrub_start, scrub_target;
 	float scrub_last, scrub_acc;
+	char shown[256];
 };
 
 static float heart_sdf(float x, float y)
@@ -219,18 +220,21 @@ static void update_fav(struct np *n)
 
 static void update_song(struct np *n)
 {
-	char line[600];
+	char line[ISO_MAX * 2 + 8], artist[ISO_MAX], album[ISO_MAX];
 	const struct song *s = &app.mpd.cur;
 
 	update_fav(n);
 	if (!s->uri[0]) {
 		lv_label_set_text(n->title, app.mpd.connected ? "Nothing playing" : "Music service starting…");
 		lv_label_set_text(n->artist, "");
+		n->shown[0] = 0;
 		return;
 	}
-	if (strcmp(lv_label_get_text(n->title), s->title))
+	if (!s->title[0] || strcmp(n->shown, s->title)) {
+		snprintf(n->shown, sizeof(n->shown), "%s", s->title);
 		lv_label_set_text(n->title, s->title);
-	snprintf(line, sizeof(line), "%s%s%s", s->artist, s->artist[0] && s->album[0] ? " — " : "", s->album);
+	}
+	snprintf(line, sizeof(line), "%s%s%s", bidi_iso(artist, sizeof(artist), s->artist), s->artist[0] && s->album[0] ? " — " : "", bidi_iso(album, sizeof(album), s->album));
 	lv_label_set_text(n->artist, line);
 }
 

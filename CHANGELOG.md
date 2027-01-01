@@ -5,6 +5,7 @@
 ### Fixed
 
 - USB DAC mode: clicks and crackling, most audible on loud or high-pitched sounds. The delay of the sound is also shorter, approximately 40 ms. (@yunoa01)
+- Hebrew, Arabic, Persian and Urdu text: numbers, punctuation and the parts of a line (for example "Artist — Album") showed in the wrong order, some letters did not join, and long titles scrolled from their end. (@TEPRM)
 
 ### Misc
 

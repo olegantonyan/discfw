@@ -52,6 +52,7 @@ if [ -n "$fiio" ]; then
 	exit 1
 fi
 rm -rf "$TARGET/usr/libexec/discfw-test"
+rm -f "$TARGET/usr/bin/fribidi"
 install -d "$TARGET/usr/libexec/discfw-test"
 install -m 0755 "$BOARD"/../../scripts/device/*.sh "$TARGET/usr/libexec/discfw-test/"
 "$BOARD/check-abi.sh" "$TARGET" "$HOST_DIR"

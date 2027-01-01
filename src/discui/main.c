@@ -230,6 +230,7 @@ void theme_apply(lv_display_t *d)
 	lv_display_set_theme(d, lv_theme_default_init(d, app.accent, lv_palette_main(LV_PALETTE_AMBER), true, app.font.m));
 	lv_obj_set_style_text_color(lv_layer_top(), lv_color_white(), 0);
 	lv_obj_set_style_text_font(lv_layer_top(), app.font.m, 0);
+	lv_obj_set_style_base_dir(lv_layer_top(), LV_BASE_DIR_AUTO, 0);
 }
 
 static volatile sig_atomic_t terminate;

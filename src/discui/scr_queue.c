@@ -49,12 +49,13 @@ static void row(void *ctx, int rowi, struct vrow *r)
 static void set_title(struct queue *q)
 {
 	const char *o = mpdc_queue_origin(), *slash;
-	char buf[300];
+	char buf[300], iso[ISO_MAX];
 
 	if (!strncmp(o, "playlist:", 9))
-		snprintf(buf, sizeof(buf), LV_SYMBOL_FILE " %s", o + 9);
+		snprintf(buf, sizeof(buf), LV_SYMBOL_FILE " %s", bidi_iso(iso, sizeof(iso), o + 9));
 	else if (!strncmp(o, "folder:", 7))
-		snprintf(buf, sizeof(buf), LV_SYMBOL_DIRECTORY " %s", (slash = strrchr(o, '/')) ? slash + 1 : o + 7);
+		snprintf(buf, sizeof(buf), LV_SYMBOL_DIRECTORY " %s",
+			 bidi_iso(iso, sizeof(iso), (slash = strrchr(o, '/')) ? slash + 1 : o + 7));
 	else
 		snprintf(buf, sizeof(buf), "Queue");
 	lv_label_set_text(q->title, buf);

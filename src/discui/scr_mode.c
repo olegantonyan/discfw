@@ -23,12 +23,12 @@ static void rate_text(char *buf, size_t len, int r)
 static void refresh_btrx(bool spdif)
 {
 	bool phone = app.sys.bt_dev[0] != 0;
-	char line[160], rate[16];
+	char line[160], rate[16], iso[128];
 
 	lv_label_set_text(title, phone && app.sys.bt_name[0] ? app.sys.bt_name : "Bluetooth receiver");
 	if (!phone) {
 		if (app.sys.rx.visible)
-			snprintf(line, sizeof(line), "Pair from the phone: %s", app.sys.rx.name[0] ? app.sys.rx.name : "this player");
+			snprintf(line, sizeof(line), "Pair from the phone: %s", app.sys.rx.name[0] ? bidi_iso(iso, sizeof(iso), app.sys.rx.name) : "this player");
 		else
 			snprintf(line, sizeof(line), "Waiting for a phone");
 	} else if (app.sys.rx.rate) {
@@ -47,10 +47,10 @@ static void refresh_btrx(bool spdif)
 
 static void wifi_line(const char *ssid, const char *ip)
 {
-	char line[160];
+	char line[160], iso[128];
 
 	if (ip[0])
-		snprintf(line, sizeof(line), "Wi-Fi: %s · %s", ssid[0] ? ssid : "?", ip);
+		snprintf(line, sizeof(line), "Wi-Fi: %s · %s", ssid[0] ? bidi_iso(iso, sizeof(iso), ssid) : "?", ip);
 	else
 		snprintf(line, sizeof(line), "Connecting to Wi-Fi…");
 	lv_label_set_text(wifi, line);
@@ -60,13 +60,13 @@ static void refresh_rtp(bool spdif)
 {
 	const char *st = app.sys.rtp.state, *who = app.sys.rtp.peer[0] ? app.sys.rtp.peer : "a PC";
 	bool idle = !st[0] || !strcmp(st, "idle"), held = !strcmp(st, "held");
-	char line[160], rate[16];
+	char line[160], rate[16], iso[128];
 
 	lv_label_set_text(title, app.sys.rtp.name[0] ? app.sys.rtp.name : "RTP receiver");
 	if (idle)
 		snprintf(line, sizeof(line), "Waiting for a PC");
 	else
-		snprintf(line, sizeof(line), "%s %s", held ? "Paused ·" : "Playing from", who);
+		snprintf(line, sizeof(line), "%s %s", held ? "Paused ·" : "Playing from", bidi_iso(iso, sizeof(iso), who));
 	lv_label_set_text(status, line);
 	if (!idle && app.sys.rtp.rate) {
 		rate_text(rate, sizeof(rate), app.sys.rtp.rate);
@@ -87,15 +87,15 @@ static void refresh_airplay(bool spdif)
 	bool idle = !strcmp(app.sys.ap.state, "idle") || !app.sys.ap.state[0];
 	bool show_controls = !idle && app.sys.ap.remote;
 	const char *who = app.sys.ap.client[0] ? app.sys.ap.client : "a Mac or iPhone";
-	char line[160];
+	char line[160], iso[128];
 
 	lv_label_set_text(title, app.sys.ap.name[0] ? app.sys.ap.name : "AirPlay");
 	if (idle)
 		snprintf(line, sizeof(line), "Waiting for a Mac or iPhone");
 	else if (!strcmp(app.sys.ap.state, "paused"))
-		snprintf(line, sizeof(line), "Paused · %s", who);
+		snprintf(line, sizeof(line), "Paused · %s", bidi_iso(iso, sizeof(iso), who));
 	else
-		snprintf(line, sizeof(line), "Playing from %s", who);
+		snprintf(line, sizeof(line), "Playing from %s", bidi_iso(iso, sizeof(iso), who));
 	lv_label_set_text(status, line);
 	lv_label_set_text(detail, app.sys.ap.title[0] ? app.sys.ap.title : idle && spdif ? "S/PDIF, fixed level" : "");
 	lv_label_set_text(artist, app.sys.ap.artist);

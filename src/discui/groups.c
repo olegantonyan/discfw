@@ -1,4 +1,5 @@
 #include "groups.h"
+#include "bidi.h"
 
 #include <disc/settings.h>
 #include <stdio.h>
@@ -36,7 +37,7 @@ static void key_of(const struct item *it, enum mode m, char *out, size_t len)
 
 static void add_head(struct groups *g, const struct item *it, enum mode m)
 {
-	char dir[1024], head[512], sub[512];
+	char dir[1024], head[512], sub[ISO_MAX + 16], iso[ISO_MAX];
 
 	dir_of(it->uri, dir, sizeof(dir));
 	if (m == G_FOLDER || !it->album[0]) {
@@ -48,7 +49,7 @@ static void add_head(struct groups *g, const struct item *it, enum mode m)
 		if (m == G_BOTH)
 			snprintf(sub, sizeof(sub), "%.500s", short_dir(dir));
 		else if (it->year)
-			snprintf(sub, sizeof(sub), "%s%s%d", artist, artist[0] ? " · " : "", it->year);
+			snprintf(sub, sizeof(sub), "%s%s%d", bidi_iso(iso, sizeof(iso), artist), artist[0] ? " · " : "", it->year);
 		else
 			snprintf(sub, sizeof(sub), "%s", artist);
 	}

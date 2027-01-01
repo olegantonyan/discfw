@@ -529,12 +529,12 @@ static void add_free(struct add_ctx *a)
 static void add_named(const char *text, void *ctx)
 {
 	struct add_ctx *a = ctx;
-	char msg[600];
+	char msg[600], iso[ISO_MAX];
 	int added;
 
 	if (text[0] && !strchr(text, '/')) {
 		added = mpdc_playlist_append(text, a->uris, a->n);
-		snprintf(msg, sizeof(msg), "Added %d to \"%s\"", added < 0 ? 0 : added, text);
+		snprintf(msg, sizeof(msg), "Added %d to \"%s\"", added < 0 ? 0 : added, bidi_iso(iso, sizeof(iso), text));
 		ui_toast(msg);
 	} else if (text[0]) {
 		ui_toast("Invalid name");

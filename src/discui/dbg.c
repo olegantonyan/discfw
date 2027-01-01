@@ -261,9 +261,11 @@ static const char *kind(lv_obj_t *o, bool verbose)
 
 static void escape(const char *in, char *out, size_t len)
 {
+	char plain[TEXT_MAX];
 	size_t o = 0;
 
-	for (; *in && o + 3 < len; in++) {
+	bidi_plain(plain, sizeof(plain), in);
+	for (in = plain; *in && o + 3 < len; in++) {
 		if (*in == '\n' || *in == '\t' || *in == '\\') {
 			out[o++] = '\\';
 			out[o++] = *in == '\n' ? 'n' : *in == '\t' ? 't' : '\\';
@@ -285,7 +287,7 @@ static void dump(struct lconn *c, lv_obj_t *o, int depth, bool verbose)
 	if (is_label && verbose)
 		escape(lv_label_get_text(o), text, sizeof(text));
 	else
-		snprintf(text, sizeof(text), "%s", is_label ? lv_label_get_text(o) : "");
+		bidi_plain(text, sizeof(text), is_label ? lv_label_get_text(o) : "");
 	if (verbose)
 		snprintf(extra, sizeof(extra), "%s%s", lv_obj_is_visible(o) ? "" : " invisible",
 			 lv_obj_is_clickable(o) ? " click" : "");
@@ -301,10 +303,12 @@ static void dump(struct lconn *c, lv_obj_t *o, int depth, bool verbose)
 
 static void norm(const char *in, char *out, size_t len)
 {
-	const unsigned char *p = (const unsigned char *)in;
+	char plain[TEXT_MAX];
+	const unsigned char *p = (const unsigned char *)plain;
 	size_t o = 0;
 	bool space = false;
 
+	bidi_plain(plain, sizeof(plain), in);
 	while (*p && o + 4 < len) {
 		if (p[0] == 0xEF && p[1] >= 0x80 && p[1] <= 0xA3 && p[2]) {
 			p += 3;

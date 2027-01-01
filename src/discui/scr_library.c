@@ -408,9 +408,10 @@ static int count(void *ctx)
 static void album_sub(const struct album *a, const char *hide, char *out, size_t len)
 {
 	bool artist = a->artist[0] && (!hide || strcmp(a->artist, hide));
+	char iso[ISO_MAX];
 
 	if (artist && a->year)
-		snprintf(out, len, "%s · %d", a->artist, a->year);
+		snprintf(out, len, "%s · %d", bidi_iso(iso, sizeof(iso), a->artist), a->year);
 	else if (artist)
 		snprintf(out, len, "%s", a->artist);
 	else if (a->year)
@@ -419,12 +420,12 @@ static void album_sub(const struct album *a, const char *hide, char *out, size_t
 
 static void song_row(struct lib *l, const struct item *it, struct vrow *r)
 {
-	char buf[256];
+	char buf[256], iso[ISO_MAX], iso2[ISO_MAX];
 	const char *title = song_label(it, buf, sizeof(buf)), *aa = item_album_artist(it);
 
 	if (top(l)->v == V_TRACKS) {
 		if (it->track)
-			snprintf(r->text, sizeof(r->text), "%d. %s", it->track, title);
+			snprintf(r->text, sizeof(r->text), "%d. %s", it->track, bidi_iso(iso, sizeof(iso), title));
 		else
 			snprintf(r->text, sizeof(r->text), "%s", title);
 		if (it->artist[0] && strcmp(it->artist, aa))
@@ -432,7 +433,8 @@ static void song_row(struct lib *l, const struct item *it, struct vrow *r)
 	} else {
 		snprintf(r->text, sizeof(r->text), "%s", title);
 		if (it->artist[0] && it->album[0])
-			snprintf(r->sub, sizeof(r->sub), "%s · %s", it->artist, it->album);
+			snprintf(r->sub, sizeof(r->sub), "%s · %s", bidi_iso(iso, sizeof(iso), it->artist),
+				 bidi_iso(iso2, sizeof(iso2), it->album));
 		else
 			snprintf(r->sub, sizeof(r->sub), "%s", it->artist[0] ? it->artist : it->album);
 	}

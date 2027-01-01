@@ -46,7 +46,7 @@ static void bt_status(struct btstatus *s)
 
 static void preset_label(const char *id, char *out, size_t len)
 {
-	char path[512], name[EQ_NAME_MAX];
+	char path[512], name[EQ_NAME_MAX], iso[ISO_MAX];
 
 	if (!id[0]) {
 		snprintf(out, len, "Off");
@@ -54,7 +54,7 @@ static void preset_label(const char *id, char *out, size_t len)
 	}
 	eq_id_name(id, name, sizeof(name));
 	if (!eq_id_path(id, path, sizeof(path)) || access(path, R_OK))
-		snprintf(out, len, "%s (missing)", name);
+		snprintf(out, len, "%s (missing)", bidi_iso(iso, sizeof(iso), name));
 	else
 		snprintf(out, len, "%s", name);
 }
@@ -195,7 +195,7 @@ static void device_picked(int idx, void *ctx)
 static void pick(struct outs *o, const char *title, const char *cur, bool with_default, ui_pick_cb cb)
 {
 	int base = with_default ? 2 : 1, n, sel = with_default ? 0 : -1;
-	char (*labels)[EQ_NAME_MAX + 8];
+	char (*labels)[EQ_NAME_MAX + 16], iso[ISO_MAX];
 	const char **items;
 
 	load_presets(o);
@@ -208,7 +208,7 @@ static void pick(struct outs *o, const char *title, const char *cur, bool with_d
 	if (cur && !cur[0])
 		sel = base - 1;
 	for (int i = 0; i < o->npresets; i++) {
-		snprintf(labels[i], sizeof(labels[i]), "%s%s", o->presets[i].name, o->presets[i].sd ? " (SD)" : "");
+		snprintf(labels[i], sizeof(labels[i]), "%s%s", bidi_iso(iso, sizeof(iso), o->presets[i].name), o->presets[i].sd ? " (SD)" : "");
 		items[base + i] = labels[i];
 		if (cur && !strcmp(cur, o->presets[i].id))
 			sel = base + i;
@@ -457,14 +457,14 @@ static void duplicate(struct plist *p)
 static void my_action(int idx, void *ctx)
 {
 	struct plist *p = ctx;
-	char text[160];
+	char text[160], iso[ISO_MAX];
 
 	if (idx == 0) {
 		ui_text_input("Rename", p->sel + 3, false, renamed, p);
 	} else if (idx == 1) {
 		duplicate(p);
 	} else if (idx == 2) {
-		snprintf(text, sizeof(text), "Delete \"%s\"?", p->sel + 3);
+		snprintf(text, sizeof(text), "Delete \"%s\"?", bidi_iso(iso, sizeof(iso), p->sel + 3));
 		ui_confirm(text, "Delete", deleted, p);
 	}
 }

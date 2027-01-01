@@ -23,7 +23,7 @@ struct modal {
 	char title[128];
 	void (*on_close)(struct modal *m, int result);
 	void *cb, *ctx;
-	char **items;
+	char **items, *initial;
 	lv_color_t *swatches;
 	int n_items;
 	lv_obj_t *ta, *value, *slider;
@@ -64,6 +64,7 @@ lv_obj_t *ui_screen(const char *title, lv_obj_t **title_label)
 	lv_obj_t *scr = lv_obj_create(NULL), *t;
 
 	lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+	lv_obj_set_style_base_dir(scr, LV_BASE_DIR_AUTO, 0);
 	lv_obj_set_scrollable(scr, false);
 	t = ui_label(scr, app.font.title, title);
 	lv_obj_set_size(t, 230, lv_font_get_line_height(app.font.title));
@@ -284,6 +285,7 @@ static void modal_free(struct modal *m)
 	for (int i = 0; i < m->n_items; i++)
 		free(m->items[i]);
 	free(m->items);
+	free(m->initial);
 	free(m->swatches);
 	free(m);
 }
@@ -570,8 +572,21 @@ void ui_info(const char *title, const char *text)
 
 static void text_closed(struct modal *m, int result)
 {
-	if (result == 1 && m->cb)
-		((void (*)(const char *, void *))m->cb)(lv_textarea_get_text(m->ta), m->ctx);
+	const char *shown = lv_textarea_get_text(m->ta);
+	size_t len = strlen(shown) * 2 + 8;
+	char *text;
+
+	if (result != 1 || !m->cb)
+		return;
+	/* The field holds shaped Arabic; that cannot be undone exactly, so an unedited text is returned as it came. */
+	text = malloc(LV_MAX(len, lv_text_ap_strlen(m->initial) + 1));
+	lv_text_ap_proc(m->initial, text);
+	if (strcmp(text, shown))
+		bidi_unshape(text, len, shown);
+	else
+		strcpy(text, m->initial);
+	((void (*)(const char *, void *))m->cb)(text, m->ctx);
+	free(text);
 }
 
 static void kb_keys(lv_event_t *e)
@@ -626,6 +641,7 @@ void ui_text_input(const char *title, const char *initial, bool secret, void (*c
 	m->cb = cb;
 	m->ctx = ctx;
 	m->on_close = text_closed;
+	m->initial = strdup(initial ? initial : "");
 	m->ta = lv_textarea_create(m->root);
 	lv_textarea_set_one_line(m->ta, true);
 	lv_textarea_set_password_mode(m->ta, secret);

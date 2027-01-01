@@ -1,0 +1,72 @@
+From: discfw
+Subject: [PATCH] bidi, text_ap: weak entry points; label: start scrolling by the text's direction
+
+The built-in bidi and Arabic shaping misplace number ranges and punctuation,
+reverse Arabic digits and do not join many letters. Weak functions let the
+program replace them (discui does, with FriBidi).
+
+An overflowing scrolling label with base direction AUTO was aligned left even
+if its text is right to left, so it started with the end of the text.
+---
+--- a/src/misc/lv_bidi.c
++++ b/src/misc/lv_bidi.c
+@@ -98,7 +98,7 @@
+     str_out[par_start] = '\0';
+ }
+ 
+-lv_base_dir_t lv_bidi_detect_base_dir(const char * txt)
++__attribute__((weak)) lv_base_dir_t lv_bidi_detect_base_dir(const char * txt)
+ {
+     uint32_t i = 0;
+     uint32_t letter;
+@@ -176,7 +176,7 @@
+     return (uint16_t) -1;
+ }
+ 
+-void lv_bidi_process_paragraph(const char * str_in, char * str_out, uint32_t len, lv_base_dir_t base_dir,
++__attribute__((weak)) void lv_bidi_process_paragraph(const char * str_in, char * str_out, uint32_t len, lv_base_dir_t base_dir,
+                                uint16_t * pos_conv_out, uint16_t pos_conv_len)
+ {
+     uint32_t run_len = 0;
+--- a/src/misc/lv_text_ap.c
++++ b/src/misc/lv_text_ap.c
+@@ -105,7 +105,7 @@
+ *   GLOBAL FUNCTIONS
+ **********************/
+ 
+-size_t lv_text_ap_strlen(const char * txt)
++__attribute__((weak)) size_t lv_text_ap_strlen(const char * txt)
+ {
+     LV_ASSERT_NULL(txt);
+     uint32_t txt_length = 0;
+@@ -140,7 +140,7 @@
+     return chars_cnt;
+ }
+ 
+-void lv_text_ap_proc(const char * txt, char * txt_out)
++__attribute__((weak)) void lv_text_ap_proc(const char * txt, char * txt_out)
+ {
+     uint32_t txt_length = 0;
+     uint32_t index_current, idx_next, idx_previous, i, j;
+--- a/src/widgets/label/lv_label.c
++++ b/src/widgets/label/lv_label.c
+@@ -963,15 +963,13 @@
+     label_draw_dsc.outline_stroke_width = lv_obj_get_style_text_outline_stroke_width_internal(obj, LV_PART_MAIN);
+ 
+ 
+-    /* In SCROLL and SCROLL_CIRCULAR mode the CENTER and RIGHT are pointless, so remove them.
+-     * (In addition, they will create misalignment in this situation)*/
+-    if((label->long_mode == LV_LABEL_LONG_MODE_SCROLL || label->long_mode == LV_LABEL_LONG_MODE_SCROLL_CIRCULAR) &&
+-       (label_draw_dsc.align == LV_TEXT_ALIGN_CENTER || label_draw_dsc.align == LV_TEXT_ALIGN_RIGHT)) {
++    /* In SCROLL and SCROLL_CIRCULAR mode an overflowing text starts at the side where its
++     * direction starts: the scroll animation counts its offsets from there*/
++    if(label->long_mode == LV_LABEL_LONG_MODE_SCROLL || label->long_mode == LV_LABEL_LONG_MODE_SCROLL_CIRCULAR) {
+         lv_point_t size = label->text_size;
+         if(size.x > lv_area_get_width(&txt_coords)) {
+ #if LV_USE_BIDI
+-            const lv_base_dir_t base_dir = lv_obj_get_style_base_dir_internal(obj, LV_PART_MAIN);
+-            label_draw_dsc.align = base_dir == LV_BASE_DIR_RTL ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT;
++            label_draw_dsc.align = label_draw_dsc.bidi_dir == LV_BASE_DIR_RTL ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT;
+ #else
+             label_draw_dsc.align = LV_TEXT_ALIGN_LEFT;
+ #endif

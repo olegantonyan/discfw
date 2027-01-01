@@ -4,6 +4,7 @@
 #include <disc/lyrics.h>
 #include <disc/settings.h>
 #include <disc/text.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -182,6 +183,27 @@ static int missing_glyphs(const char *s, const lv_font_t *f, int *letters)
 	return miss;
 }
 
+static void set_lyric(lv_obj_t *l, const char *t)
+{
+	size_t len = strlen(t) * 4 + 8, o = 0;
+	char *buf, *part, *next, *copy;
+
+	if (!strchr(t, '\n')) {
+		lv_label_set_text(l, t);
+		return;
+	}
+	buf = malloc(len * 2);
+	next = copy = strdup(t);
+	part = buf + len;
+	while (next) {
+		char *line = strsep(&next, "\n");
+		o += snprintf(buf + o, len - o, "%s%s", bidi_iso(part, len, line), next ? "\n" : "");
+	}
+	lv_label_set_text(l, buf);
+	free(copy);
+	free(buf);
+}
+
 static void rebuild(struct cv *v)
 {
 	const struct lyr_found *f = lyrics_current();
@@ -209,7 +231,7 @@ static void rebuild(struct cv *v)
 		lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
 		lv_obj_set_style_text_font(l, font, 0);
 		lv_obj_set_style_text_color(l, lv_color_hex(v->synced ? 0x707070 : 0xd0d0d0), 0);
-		lv_label_set_text(l, v->synced && !t[0] ? "♪" : t);
+		set_lyric(l, v->synced && !t[0] ? "♪" : t);
 		miss += missing_glyphs(t, font, &letters);
 	}
 	lv_obj_set_hidden(v->list, letters && miss * 2 > letters);

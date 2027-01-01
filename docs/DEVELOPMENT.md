@@ -669,7 +669,7 @@ The PC build must have:
 
 - a C compiler with ASan and UBSan
 - make, cmake, ninja, pkg-config, rsync, curl
-- the development packages of glib-2.0 (with gio-unix), libmpdclient ≥ 2.23, libpng, libjpeg and zlib
+- the development packages of glib-2.0 (with gio-unix), libmpdclient ≥ 2.23, libpng, libjpeg, zlib and FriBidi
 
 If `dl/lvgl` does not have the LVGL source, the build downloads it and checks it against `package/lvgl/lvgl.hash`.
 

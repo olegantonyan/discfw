@@ -252,7 +252,10 @@ The player reads lyrics only from the microSD card. It does not use the internet
     - Shift-JIS, EUC-JP, GBK, GB18030, Big5, Korean.
   - RTF and HTML files use the code pages that they declare.
   - If a file shows incorrect characters, set `lyrics.charset` (Settings → Library → Lyrics encoding). This setting also has Mac, DOS 437, Hebrew and Arabic.
-- Chinese, Japanese and Korean text uses the Droid Sans Fallback font. The player shapes Arabic and Hebrew text and shows it from right to left.
+- Chinese, Japanese and Korean text uses the Droid Sans Fallback font.
+- The player shows Hebrew, Arabic, Persian and Urdu text from right to left and joins the letters. In lists, all rows start at the left.
+  - Some letters of Kurdish, Pashto and Sindhi do not join (for example ڕ, ڵ and ێ).
+  - The keyboard of the player does not have these alphabets.
 
 ### Audiobooks and podcasts
 

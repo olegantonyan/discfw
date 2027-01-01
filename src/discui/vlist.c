@@ -75,22 +75,33 @@ static int point_x(void)
 	return p.x;
 }
 
+static int drag_over(const struct row *r)
+{
+	int over = lv_obj_get_width(r->text) - lv_obj_get_width(r->box);
+
+	return over > 0 ? over : 0;
+}
+
 static void drag_start(struct row *r)
 {
+	bool dragged = lv_label_get_long_mode(r->text) == LV_LABEL_LONG_MODE_CLIP;
+
 	r->dragging = true;
 	lv_label_set_long_mode(r->text, LV_LABEL_LONG_MODE_CLIP);
 	lv_obj_set_width(r->text, LV_SIZE_CONTENT);
 	lv_obj_update_layout(r->text);
-	r->drag_base = lv_obj_get_style_translate_x(r->text, 0);
+	if (dragged)
+		r->drag_base = lv_obj_get_style_translate_x(r->text, 0);
+	else
+		r->drag_base = bidi_is_rtl(lv_label_get_text(r->text)) ? -drag_over(r) : 0;
+	lv_obj_set_style_translate_x(r->text, r->drag_base, 0);
 }
 
 static void drag_move(struct row *r, int dx)
 {
-	int over = lv_obj_get_width(r->text) - lv_obj_get_width(r->box), off = r->drag_base + dx;
+	int over = drag_over(r), off = r->drag_base + dx;
 
 	r->drag_dx = dx;
-	if (over < 0)
-		over = 0;
 	if (off > 0)
 		off = 0;
 	if (off < -over)
@@ -168,8 +179,10 @@ static void build_row(struct vl *vl, struct row *r)
 	lv_obj_set_scrollable(r->box, false);
 	lv_obj_set_clickable(r->box, false);
 	r->text = mk_label(r->box, app.font.m);
+	lv_obj_set_style_text_align(r->text, LV_TEXT_ALIGN_LEFT, 0);
 	lv_obj_set_height(r->text, lv_font_get_line_height(app.font.m));
 	r->sub = mk_label(r->box, app.font.s);
+	lv_obj_set_style_text_align(r->sub, LV_TEXT_ALIGN_LEFT, 0);
 	lv_obj_set_height(r->sub, lv_font_get_line_height(app.font.s));
 	r->right = mk_label(r->obj, app.font.s);
 	lv_obj_set_style_text_color(r->right, lv_color_hex(0x9a9a9a), 0);

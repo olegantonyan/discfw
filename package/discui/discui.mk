@@ -8,7 +8,7 @@ DISCUI_VERSION = 0.1
 DISCUI_SITE = $(BR2_EXTERNAL_DISC_PATH)/src/discui
 DISCUI_SITE_METHOD = local
 DISCUI_LICENSE = GPL-3.0+
-DISCUI_DEPENDENCIES = host-pkgconf lvgl libmpdclient libdisc jpeg libpng zlib $(if $(BR2_PACKAGE_LIBICONV),libiconv)
+DISCUI_DEPENDENCIES = host-pkgconf lvgl libmpdclient libdisc jpeg libpng zlib libfribidi $(if $(BR2_PACKAGE_LIBICONV),libiconv)
 DISCUI_ICONV = $(if $(BR2_PACKAGE_LIBICONV),ICONV_LIBS=-liconv)
 DISCUI_REPO = EXTRA_CFLAGS="-DDISCFW_REPO='\"github.com/$(call qstrip,$(BR2_DISCFW_REPO))\"'"
 

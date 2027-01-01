@@ -319,16 +319,16 @@ static void run_pending(struct folders *f)
 		ui_toast("Nothing to add (not in library)");
 	} else if (op == PEND_CREATE) {
 		if (mpdc_playlist_create(f->pend_name, uris, k) >= 0) {
-			char msg[600];
+			char msg[600], iso[ISO_MAX];
 			if (!strcmp(set_get("lib.playlist_sort"), "tags") && k <= SORT_MAX)
 				mpdc_sort_playlist(f->pend_name, "DIRECTORY / DISCNUMBER / TRACKNUMBER");
-			snprintf(msg, sizeof(msg), "Created playlist \"%s\" (%d)", f->pend_name, k);
+			snprintf(msg, sizeof(msg), "Created playlist \"%s\" (%d)", bidi_iso(iso, sizeof(iso), f->pend_name), k);
 			ui_toast(msg);
 		}
 	} else if (op == PEND_APPEND) {
-		char msg[600];
+		char msg[600], iso[ISO_MAX];
 		int added = mpdc_playlist_append(f->pend_name, uris, k);
-		snprintf(msg, sizeof(msg), "Added %d to \"%s\"", added < 0 ? 0 : added, f->pend_name);
+		snprintf(msg, sizeof(msg), "Added %d to \"%s\"", added < 0 ? 0 : added, bidi_iso(iso, sizeof(iso), f->pend_name));
 		ui_toast(msg);
 	}
 	fsdir_free_strv(uris, k);
@@ -541,7 +541,7 @@ static void open_menu(struct folders *f, const char *path, bool dir, int idx)
 {
 	struct menu_ctx *m = calloc(1, sizeof(*m));
 	const char *items[12], *loaded = app_loaded_playlist();
-	char append_loaded[300], mark[48];
+	char append_loaded[300], mark[48], iso[ISO_MAX];
 	int n = 0;
 
 	m->f = f;
@@ -560,7 +560,7 @@ static void open_menu(struct folders *f, const char *path, bool dir, int idx)
 		ADD(M_CREATE, "Create playlist");
 		ADD(M_APPEND, "Add to playlist…");
 		if (loaded[0]) {
-			snprintf(append_loaded, sizeof(append_loaded), "Add to \"%s\"", loaded);
+			snprintf(append_loaded, sizeof(append_loaded), "Add to \"%s\"", bidi_iso(iso, sizeof(iso), loaded));
 			ADD(M_APPEND_LOADED, append_loaded);
 		}
 		ADD(M_RESCAN, "Rescan folder");

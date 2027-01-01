@@ -213,24 +213,25 @@ static const char *songs(int n)
 
 static void manual_result(struct job *j)
 {
-	char msg[700], miss[48] = "";
+	char msg[700], miss[48] = "", iso[ISO_MAX];
+	const char *name = bidi_iso(iso, sizeof(iso), j->name);
 
 	if (j->missing)
 		snprintf(miss, sizeof(miss), ", %d not found", j->missing);
 	switch (j->status) {
 	case ST_OK:
 		if (j->mode == MODE_MERGE && !j->n)
-			snprintf(msg, sizeof(msg), "No new songs for \"%s\"%s", j->name, j->missing ? miss : "");
+			snprintf(msg, sizeof(msg), "No new songs for \"%s\"%s", name, j->missing ? miss : "");
 		else if (j->mode == MODE_MERGE)
-			snprintf(msg, sizeof(msg), "Added %d %s to \"%s\"%s", j->n, songs(j->n), j->name, miss);
+			snprintf(msg, sizeof(msg), "Added %d %s to \"%s\"%s", j->n, songs(j->n), name, miss);
 		else
-			snprintf(msg, sizeof(msg), "Imported \"%s\" (%d %s%s)", j->name, j->n, songs(j->n), miss);
+			snprintf(msg, sizeof(msg), "Imported \"%s\" (%d %s%s)", name, j->n, songs(j->n), miss);
 		break;
 	case ST_EMPTY:
 		snprintf(msg, sizeof(msg), "No songs of this playlist are on the card");
 		break;
 	case ST_EXISTS:
-		snprintf(msg, sizeof(msg), "\"%s\" already exists", j->name);
+		snprintf(msg, sizeof(msg), "\"%s\" already exists", name);
 		break;
 	case ST_READ:
 		snprintf(msg, sizeof(msg), "Could not read the playlist");
@@ -304,7 +305,7 @@ static void finish(struct job *j)
 void plimport_poll(void)
 {
 	struct job *list, *next;
-	char msg[700];
+	char msg[700], iso[ISO_MAX];
 	int o;
 
 	pthread_mutex_lock(&mu);
@@ -328,7 +329,8 @@ void plimport_poll(void)
 		job_free(j);
 	}
 	if (auto_done && !auto_busy) {
-		o = auto_done == 1 ? snprintf(msg, sizeof(msg), "Imported playlist \"%s\" from the card", auto_first)
+		o = auto_done == 1 ? snprintf(msg, sizeof(msg), "Imported playlist \"%s\" from the card",
+					    bidi_iso(iso, sizeof(iso), auto_first))
 				   : snprintf(msg, sizeof(msg), "Imported %d playlists from the card", auto_done);
 		if (auto_missing && o > 0 && (size_t)o < sizeof(msg))
 			snprintf(msg + o, sizeof(msg) - o, " (%d %s not found)", auto_missing, songs(auto_missing));
@@ -450,7 +452,7 @@ static void exists_picked(int idx, void *ctx)
 
 static void start(bool open)
 {
-	char msg[600], **names;
+	char msg[600], iso[ISO_MAX], **names;
 	bool exists;
 	int n;
 
@@ -471,7 +473,7 @@ static void start(bool open)
 		enqueue(ask.path, ask.name, MODE_NEW, open);
 		return;
 	}
-	snprintf(msg, sizeof(msg), "\"%s\" already exists", ask.name);
+	snprintf(msg, sizeof(msg), "\"%s\" already exists", bidi_iso(iso, sizeof(iso), ask.name));
 	ui_confirm_more(msg, "Merge", "Replace", exists_picked, NULL);
 }
 
@@ -496,10 +498,10 @@ static void import_picked(int idx, void *ctx)
 
 void plimport_ask(const char *path)
 {
-	char msg[600];
+	char msg[600], iso[ISO_MAX];
 
 	set_ask(path);
-	snprintf(msg, sizeof(msg), "Import playlist \"%s\"?", ask.name);
+	snprintf(msg, sizeof(msg), "Import playlist \"%s\"?", bidi_iso(iso, sizeof(iso), ask.name));
 	ui_confirm_more(msg, "Import", "Import and open", import_picked, NULL);
 }
 
