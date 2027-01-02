@@ -376,7 +376,9 @@ The player keeps the codec for each set of headphones (`bt.codec.<MAC>` in `stat
 | LDAC | 48 kHz. `bt.ldac_quality`: Adaptive (default), High (990 kbps), Standard (660 kbps) or Mobile (330 kbps). Adaptive starts at 990 kbps. When the link is weak, it goes down to 330 kbps or lower. |
 | Opus | |
 
-A change of `bt.sbc_quality` or `bt.ldac_quality` restarts Bluetooth.
+`bt.keepalive_s` (Keep-alive, 0 to 30 s, default 0 = off) keeps the Bluetooth stream open after a pause or a manual track change. AirPods Pro 2 then stay silent.
+
+A change of `bt.sbc_quality`, `bt.ldac_quality` or `bt.keepalive_s` restarts Bluetooth.
 
 ### Commands
 

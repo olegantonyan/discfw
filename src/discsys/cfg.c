@@ -175,7 +175,7 @@ static void apply(const char *key)
 	else if (!strcmp(key, "ota.channel"))
 		ota_channel_changed();
 	else if (!strcmp(key, "wifi.enabled") || !strcmp(key, "bt.enabled") || prefix(key, "net.") || !strcmp(key, "bt.battery") ||
-		 !strcmp(key, "bt.sbc_quality") || !strcmp(key, "bt.ldac_quality") || !strcmp(key, "bt.autoreconnect") ||
+		 !strcmp(key, "bt.sbc_quality") || !strcmp(key, "bt.ldac_quality") || !strcmp(key, "bt.keepalive_s") || !strcmp(key, "bt.autoreconnect") ||
 		 !strcmp(key, "time.ntp"))
 		spawn_apply(key);
 	else if (!strcmp(key, "lib.cue_charset")) {

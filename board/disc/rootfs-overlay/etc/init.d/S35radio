@@ -101,7 +101,7 @@ bt_start() {
 	if btrx; then
 		args="-p a2dp-sink -c aptx -c aptx-hd --a2dp-volume --io-rt-priority=40"
 	else
-		args="-p a2dp-source $hfp $codecs --a2dp-volume --initial-volume=40 --keep-alive=5 --io-rt-priority=40"
+		args="-p a2dp-source $hfp $codecs --a2dp-volume --initial-volume=40 --keep-alive=$(discfw cfg bt.keepalive_s 2>/dev/null || echo 0) --io-rt-priority=40"
 	fi
 	(while on bluetooth; do bluealsa -S $args; sleep 2; done) > /dev/null 2>&1 &
 	echo $! > /run/bluealsa-loop.pid

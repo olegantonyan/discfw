@@ -66,7 +66,7 @@ def value_text(e, val):
     if e["type"] == "bool":
         return "On" if val == "1" else "Off"
     if e["type"] == "int":
-        if val == "0" and e["key"] == "play.crossfade":
+        if val == "0" and e["key"] in ("play.crossfade", "bt.keepalive_s"):
             return "Off"
         if val == "0" and any(w in e["label"] for w in OFF_WORDS):
             return "Never / off"
